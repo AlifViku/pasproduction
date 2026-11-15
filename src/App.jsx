@@ -14,6 +14,7 @@ import AdminProducts from './pages/admin/AdminProducts';
 import AdminPayments from './pages/admin/AdminPayments';
 import AdminOrderStatus from './pages/admin/AdminOrderStatus';
 import AdminDesignPreview from './pages/admin/AdminDesignPreview';
+import AdminFinances from './pages/admin/AdminFinances';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import Profile from './pages/auth/Profile';
@@ -46,6 +47,7 @@ function App() {
           <Route path="orders/preview/:id" element={<AdminDesignPreview />} />
           <Route path="payments" element={<AdminPayments />} />
           <Route path="status" element={<AdminOrderStatus />} />
+          <Route path="finances" element={<AdminFinances />} />
           {/* Legacy routes, kept just in case */}
           <Route path="designs" element={<AdminDesigns />} />
           <Route path="customers" element={<AdminCustomers />} />
