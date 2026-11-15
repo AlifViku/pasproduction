@@ -28,7 +28,7 @@ export default function AdminOrders() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
-        <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Kelola Pesanan</h2>
+        <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Data Pemesanan</h2>
         <p className="mt-2 text-gray-500 font-medium">Daftar riwayat seluruh pesanan dari customer.</p>
       </div>
 

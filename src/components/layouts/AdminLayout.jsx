@@ -12,7 +12,7 @@ export default function AdminLayout() {
   const navItems = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Kelola Produk', href: '/admin/products', icon: Package },
-    { name: 'Kelola Pesanan', href: '/admin/orders', icon: ShoppingBag },
+    { name: 'Data Pemesanan', href: '/admin/orders', icon: ShoppingBag },
     { name: 'Data Customer', href: '/admin/customers', icon: Users },
     { name: 'Verifikasi Pembayaran', href: '/admin/payments', icon: CheckSquare },
     { name: 'Update Status Pesanan', href: '/admin/status', icon: ListOrdered },
