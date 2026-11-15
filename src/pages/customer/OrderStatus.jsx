@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { Upload, CheckCircle, Clock, Package, Shirt, Eye, Truck, MessageSquare, ExternalLink, CreditCard, ShieldCheck } from 'lucide-react';
 import { sendPaymentUploadedAdminNotification, getAdminWhatsappPhone, formatWhatsappNumber } from '../../services/fonnteService';
+import MayarPaymentModal from '../../components/ui/MayarPaymentModal';
 
 export default function OrderStatus() {
   const navigate = useNavigate();
   const currentUser = useStore(state => state.currentUser);
   const orders = useStore(state => state.orders).filter(o => o.customerId === currentUser?.id);
   const updatePaymentProof = useStore(state => state.updatePaymentProof);
+  const updateOrderStatus = useStore(state => state.updateOrderStatus);
   const clearMyOrders = useStore(state => state.clearMyOrders);
-  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedMayarOrder, setSelectedMayarOrder] = useState(null);
 
   const handleUpload = (e, orderId) => {
     e.preventDefault();
@@ -162,10 +164,10 @@ export default function OrderStatus() {
 
                   {order.status === 'Menunggu Pembayaran' && (
                     <button 
-                      onClick={() => setSelectedOrder(selectedOrder === order.id ? null : order.id)}
+                      onClick={() => setSelectedMayarOrder(order)}
                       className="flex items-center gap-2 bg-[#aa3bff] text-white px-4 py-2 rounded-xl hover:bg-[#9228e6] transition-colors font-bold text-xs shadow-md shadow-purple-500/20"
                     >
-                      <Upload className="w-4 h-4" /> Bayar Sekarang
+                      <CreditCard className="w-4 h-4" /> Bayar Sekarang
                     </button>
                   )}
                 </div>
@@ -175,37 +177,18 @@ export default function OrderStatus() {
         </div>
       )}
 
-      {/* Payment Modal/Section */}
-      {selectedOrder && (
-        <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-xl">
-            <h3 className="text-xl font-bold mb-4">Upload Bukti Pembayaran</h3>
-            <p className="text-sm text-gray-600 mb-6">Silakan transfer sesuai total tagihan untuk pesanan <span className="font-mono font-bold">{selectedOrder}</span> dan unggah bukti transfer di sini.</p>
-            
-            <form onSubmit={(e) => handleUpload(e, selectedOrder)}>
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-[#aa3bff] transition-colors cursor-pointer mb-6">
-                <Upload className="mx-auto h-8 w-8 text-gray-400 mb-2" />
-                <span className="text-sm text-gray-500">Klik untuk memilih file gambar</span>
-              </div>
-              
-              <div className="flex justify-end gap-3">
-                <button 
-                  type="button" 
-                  onClick={() => setSelectedOrder(null)}
-                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg font-medium"
-                >
-                  Batal
-                </button>
-                <button 
-                  type="submit"
-                  className="px-4 py-2 bg-[#aa3bff] text-white rounded-lg hover:bg-[#9228e6] font-medium"
-                >
-                  Kirim Bukti
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Mayar Digital Payment Modal */}
+      {selectedMayarOrder && (
+        <MayarPaymentModal
+          isOpen={!!selectedMayarOrder}
+          onClose={() => setSelectedMayarOrder(null)}
+          orderData={selectedMayarOrder}
+          onPaymentSuccess={(paymentResult) => {
+            updateOrderStatus(selectedMayarOrder.id, 'Pembayaran Diterima');
+            alert(`Pembayaran digital via Mayar (${paymentResult.paymentScheme === 'dp' ? 'DP 50%' : 'Lunas'}) berhasil! Pesanan Anda segera diproses.`);
+            setSelectedMayarOrder(null);
+          }}
+        />
       )}
     </div>
   );
