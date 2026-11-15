@@ -50,7 +50,7 @@ export default function OrderStatus() {
   return (
     <div className="max-w-5xl mx-auto px-4 py-12">
       <div className="flex justify-between items-center mb-8">
-        <h2 className="text-3xl font-bold text-gray-900">Status Pesanan Saya</h2>
+        <h2 className="text-3xl font-bold text-gray-900">Riwayat Pesanan Saya</h2>
         {orders.length > 0 && (
           <button 
             onClick={() => {

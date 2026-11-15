@@ -29,7 +29,7 @@ export default function CustomerLayout() {
     { name: 'Dashboard', path: '/dashboard' },
     { name: 'Desain 3D', path: '/design' },
     { name: 'Pesan', path: '/order' },
-    { name: 'Status', path: '/status' },
+    { name: 'Riwayat Pesanan', path: '/status' },
   ] : [
     { name: 'Home', path: '/' },
 
