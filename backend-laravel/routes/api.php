@@ -68,10 +68,14 @@ Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
         Route::post('harga', [Admin\ProdukController::class, 'simpanHarga']);
         Route::put('harga/{harga}', [Admin\ProdukController::class, 'ubahHarga']);
         Route::delete('harga/{harga}', [Admin\ProdukController::class, 'hapusHarga']);
+        Route::put('harga-kombinasi', [Admin\KombinasiHargaController::class, 'simpan']);
+        Route::delete('harga-kombinasi', [Admin\KombinasiHargaController::class, 'hapus']);
+        Route::get('bahan-sablon', [Admin\BahanSablonController::class, 'index']);
+        Route::post('{jenis}', [Admin\BahanSablonController::class, 'simpan'])->whereIn('jenis', ['bahan', 'sablon']);
+        Route::delete('{jenis}/{id}', [Admin\BahanSablonController::class, 'hapus'])->whereIn('jenis', ['bahan', 'sablon'])->whereNumber('id');
 
         Route::get('desain', [Admin\DesainController::class, 'index']);
         Route::get('desain/{desain}', [Admin\DesainController::class, 'show']);
-        Route::post('desain/{desain}', [Admin\DesainController::class, 'update']);
 
         Route::get('keuangan', [Admin\KeuanganController::class, 'index']);
 

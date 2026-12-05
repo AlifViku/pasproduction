@@ -72,32 +72,14 @@ class DesainTest extends TestCase
         $this->sebagai($this->admin())->getJson("/api/admin/desain/{$id}")->assertOk();
     }
 
-    public function test_admin_bisa_merevisi_desain_pelanggan_dan_ditandai(): void
-    {
-        $budi = $this->pelanggan();
-        $id = $this->sebagai($budi)->post('/api/desain', [
-            'warna_dasar' => '#ffffff',
-            'konfigurasi' => json_encode(['textScale' => 0.2]),
-        ], ['Accept' => 'application/json'])->json('data.id');
-
-        $this->sebagai($this->admin())->post("/api/admin/desain/{$id}", [
-            'warna_dasar' => '#000000',
-            'konfigurasi' => json_encode(['textScale' => 0.3]),
-        ], ['Accept' => 'application/json'])
-            ->assertOk()
-            ->assertJsonPath('data.warna_dasar', '#000000')
-            ->assertJsonPath('data.konfigurasi.textScale', 0.3)
-            ->assertJsonPath('data.konfigurasi.diedit_admin', true);
-
-        $this->assertSame($budi->id, Desain3D::find($id)->pelanggan_id);
-    }
-
-    public function test_pelanggan_tidak_bisa_memakai_endpoint_revisi_admin(): void
+    public function test_desain_pesanan_tidak_bisa_direvisi_admin(): void
     {
         $budi = $this->pelanggan();
         $id = $this->sebagai($budi)->post('/api/desain', ['warna_dasar' => '#ffffff'], ['Accept' => 'application/json'])->json('data.id');
 
-        $this->sebagai($budi)->post("/api/admin/desain/{$id}", ['warna_dasar' => '#000000'], ['Accept' => 'application/json'])->assertForbidden();
+        $this->sebagai($this->admin())->post("/api/admin/desain/{$id}", ['warna_dasar' => '#000000'], ['Accept' => 'application/json'])
+            ->assertStatus(405);
+        $this->assertSame('#ffffff', Desain3D::find($id)->warna_dasar);
     }
 
     public function test_draft_bisa_disimpan_dilanjutkan_dan_dihapus(): void

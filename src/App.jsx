@@ -10,12 +10,9 @@ import OrderStatus from './pages/customer/OrderStatus';
 import DetailPesanan from './pages/customer/DetailPesanan';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminOrders from './pages/admin/AdminOrders';
-import AdminDesigns from './pages/admin/AdminDesigns';
-import AdminCustomers from './pages/admin/AdminCustomers';
 import AdminSettings from './pages/admin/AdminSettings';
 import AdminProducts from './pages/admin/AdminProducts';
 import AdminPayments from './pages/admin/AdminPayments';
-import AdminOrderStatus from './pages/admin/AdminOrderStatus';
 import AdminDesignPreview from './pages/admin/AdminDesignPreview';
 import AdminFinances from './pages/admin/AdminFinances';
 import AdminDetailPesanan from './pages/admin/AdminDetailPesanan';
@@ -98,10 +95,7 @@ function App() {
             <Route path="orders/:id" element={<AdminDetailPesanan />} />
             <Route path="orders/preview/:id" element={<AdminDesignPreview />} />
             <Route path="payments" element={<AdminPayments />} />
-            <Route path="status" element={<AdminOrderStatus />} />
             <Route path="finances" element={<AdminFinances />} />
-            <Route path="designs" element={<AdminDesigns />} />
-            <Route path="customers" element={<AdminCustomers />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>
         </Route>

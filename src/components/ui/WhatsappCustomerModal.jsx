@@ -8,7 +8,10 @@ function templat(order) {
   const kode = order.kode_pesanan;
   const daftar = [
     { judul: 'Konfirmasi desain', teks: `Halo Kak ${nama},\n\nKami mau konfirmasi desain dan bahan untuk pesanan ${kode}. Ada yang perlu diubah?` },
-    { judul: 'Siap dikirim', teks: `Halo Kak ${nama},\n\nPesanan ${kode} sudah selesai dan siap dikirim atau diambil.` },
+    {
+      judul: 'Dalam pengiriman',
+      teks: `Halo Kak ${nama},\n\nPesanan ${kode} sedang dalam pengiriman${order.nomor_resi ? ` lewat ${order.kurir}, nomor resi ${order.nomor_resi}` : ''}.`,
+    },
   ];
   if (order.total_dibayar > 0 && order.sisa_tagihan > 0) {
     daftar.push({

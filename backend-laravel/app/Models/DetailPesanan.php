@@ -9,7 +9,8 @@ class DetailPesanan extends Model
 {
     protected $table = 'detail_pesanan';
 
-    public const UKURAN = ['S', 'M', 'L', 'XL', 'XXL'];
+    // Mengikuti tabel ukuran konveksi (panduan di public/panduan-ukuran-*.svg).
+    public const UKURAN = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
 
     protected $fillable = [
         'pesanan_id',

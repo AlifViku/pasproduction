@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import WhatsappCustomerModal from '../../components/ui/WhatsappCustomerModal';
 import { api } from '../../lib/api';
 import { rupiah, tanggal, labelUkuran, labelSkema, useMuat } from '../../lib/format';
-import { Tombol, Isian, Pilihan, Pesan, LabelStatus, KeadaanMemuat, KeadaanGalat, kelasTombol } from '../../components/dasar';
+import { Tombol, Isian, Pilihan, Pesan, Dialog, LabelStatus, KeadaanMemuat, KeadaanGalat, kelasTombol } from '../../components/dasar';
 import { GambarDesain } from '../customer/OrderStatus';
 
 function Baris({ label, children, tebal = false }) {
@@ -73,6 +73,36 @@ function FormPengiriman({ o, onTersimpan }) {
   );
 }
 
+// Di Quality Control, pesanan DP menunggu pelunasan dulu sebelum statusnya bisa dilanjutkan.
+function MenungguPelunasan({ o }) {
+  const [mengirim, setMengirim] = useState(false);
+  const [hasil, setHasil] = useState(null);
+
+  const ingatkan = async () => {
+    setMengirim(true);
+    try {
+      const res = await api.post(`/admin/pesanan/${o.id}/pengingat-pelunasan`);
+      setHasil({ nada: res.terkirim ? 'sukses' : 'bahaya', teks: res.message });
+    } catch (err) {
+      setHasil({ nada: 'bahaya', teks: err.message });
+    } finally {
+      setMengirim(false);
+    }
+  };
+
+  return (
+    <div>
+      <Pesan nada="peringatan" judul={`Menunggu pelunasan ${rupiah(o.sisa_tagihan)}`}>
+        Status bisa dilanjutkan setelah pelanggan melunasi.
+      </Pesan>
+      <Tombol varian="kedua" className="mt-3" memuat={mengirim} teksMemuat="Mengirim..." onClick={ingatkan}>
+        Kirim pengingat
+      </Tombol>
+      {hasil && <Pesan nada={hasil.nada} className="mt-3">{hasil.teks}</Pesan>}
+    </div>
+  );
+}
+
 function Bagian({ judul, children }) {
   return (
     <section className="border-t border-garis py-6">
@@ -88,7 +118,12 @@ export default function AdminDetailPesanan() {
     () => Promise.all([api.get(`/admin/pesanan/${id}`), api.get('/katalog')]),
     [id],
   );
-  const [status, setStatus] = useState(null);
+  const [konfirmasiLanjut, setKonfirmasiLanjut] = useState(false);
+  const [pilihanStatus, setPilihanStatus] = useState(null);
+  // Wajib diisi saat status diubah ke Dalam Pengiriman.
+  const [kurirKirim, setKurirKirim] = useState(KURIR[0]);
+  const [kurirLainKirim, setKurirLainKirim] = useState('');
+  const [resiKirim, setResiKirim] = useState('');
   const [menyimpan, setMenyimpan] = useState(false);
   const [hasil, setHasil] = useState(null);
   const [wa, setWa] = useState(false);
@@ -103,18 +138,32 @@ export default function AdminDetailPesanan() {
   if (galat) return <>{kembali}<KeadaanGalat className="mt-4" pesan={galat} onCobaLagi={muatUlang} /></>;
 
   const [{ data: o }, katalog] = data;
-  const pilihan = status ?? o.status_pesanan;
+  // Status hanya boleh maju; pilihan hanya berisi tahap berikutnya dan seterusnya (dicek juga di backend).
+  const alur = katalog.status_pesanan.filter((s) => s !== 'Dibatalkan');
+  const posisi = alur.indexOf(o.status_pesanan);
+  // Belum lunas: hanya sampai Quality Control. Kaos baru dikirim setelah lunas (dicek juga di backend).
+  const batasQc = alur.indexOf('Quality Control');
+  const pilihanTahap = alur.slice(posisi + 1).filter((s) => o.sisa_tagihan <= 0 || alur.indexOf(s) <= batasQc);
+  const menungguPelunasan = o.status_pesanan === 'Quality Control' && o.sisa_tagihan > 0;
+  const berikutnya = pilihanStatus ?? pilihanTahap[0] ?? null;
 
   // Backend mengirim WhatsApp ke pelanggan setelah status tersimpan.
-  const simpanStatus = async (e) => {
-    e.preventDefault();
+  const lanjutkan = async () => {
     setMenyimpan(true);
     setHasil(null);
     try {
-      const res = await api.put(`/admin/pesanan/${o.id}/status`, { status: pilihan });
+      const res = await api.put(`/admin/pesanan/${o.id}/status`, {
+        status: berikutnya,
+        ...(berikutnya === 'Dalam Pengiriman' && {
+          kurir: kurirKirim === 'lainnya' ? kurirLainKirim.trim() : kurirKirim,
+          nomor_resi: resiKirim.trim(),
+        }),
+      });
       setData([{ data: { ...o, ...res.data } }, katalog]);
-      setStatus(null);
-      setHasil({ nada: 'sukses', teks: 'Status tersimpan.' });
+      setKonfirmasiLanjut(false);
+      setPilihanStatus(null);
+      setResiKirim('');
+      setHasil({ nada: 'sukses', teks: `Status jadi ${res.data.status_pesanan}. Pelanggan dapat kabar lewat WhatsApp.` });
     } catch (err) {
       setHasil({ nada: 'bahaya', teks: err.message });
     } finally {
@@ -137,18 +186,51 @@ export default function AdminDetailPesanan() {
         </div>
       </div>
 
-      <form onSubmit={simpanStatus} className="mt-8 flex flex-wrap items-end gap-3">
-        <Pilihan label="Ubah status" value={pilihan} onChange={(e) => setStatus(e.target.value)} className="w-64">
-          {katalog.status_pesanan.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </Pilihan>
-        <Tombol type="submit" memuat={menyimpan} teksMemuat="Menyimpan..." disabled={pilihan === o.status_pesanan}>
-          Simpan status
-        </Tombol>
-      </form>
+      <div className="mt-8">
+        {o.status_pesanan === 'Dibatalkan' ? (
+          <p className="text-[15px] text-tinta-lembut">Pesanan ini dibatalkan pelanggan, jadi statusnya tidak bisa diubah.</p>
+        ) : o.total_dibayar <= 0 ? (
+          <p className="text-[15px] text-tinta-lembut">Status berubah otomatis setelah pelanggan membayar.</p>
+        ) : menungguPelunasan ? (
+          <MenungguPelunasan o={o} />
+        ) : berikutnya ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setKonfirmasiLanjut(true);
+            }}
+            className="flex flex-wrap items-end gap-3"
+          >
+            <Pilihan label="Ubah status" value={berikutnya} onChange={(e) => setPilihanStatus(e.target.value)} className="w-64">
+              {/* Hanya tahap setelah status sekarang; status sekarang sudah tertera di label atas. */}
+              {pilihanTahap.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Pilihan>
+            {berikutnya === 'Dalam Pengiriman' && (
+              <>
+                <Pilihan label="Kurir" wajib value={kurirKirim} onChange={(e) => setKurirKirim(e.target.value)} className="w-48">
+                  {KURIR.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                  <option value="lainnya">Lainnya</option>
+                </Pilihan>
+                {kurirKirim === 'lainnya' && (
+                  <Isian label="Nama kurir" wajib value={kurirLainKirim} onChange={(e) => setKurirLainKirim(e.target.value)} className="w-48" />
+                )}
+                <Isian label="Nomor resi" wajib value={resiKirim} onChange={(e) => setResiKirim(e.target.value)} className="w-56" />
+              </>
+            )}
+            <Tombol type="submit">Simpan status</Tombol>
+          </form>
+        ) : (
+          <p className="text-[15px] text-tinta-lembut">Pesanan sudah selesai.</p>
+        )}
+      </div>
       {hasil && <Pesan nada={hasil.nada} className="mt-3">{hasil.teks}</Pesan>}
 
       <div className="mt-6">
@@ -201,9 +283,12 @@ export default function AdminDetailPesanan() {
           </div>
         </Bagian>
 
-        <Bagian judul="Pengiriman">
-          <FormPengiriman key={o.id} o={o} onTersimpan={(baru) => setData([{ data: { ...o, ...baru } }, katalog])} />
-        </Bagian>
+        {/* Resi baru diisi setelah status Dalam Pengiriman (aturan yang sama dicek backend). */}
+        {['Dalam Pengiriman', 'Selesai'].includes(o.status_pesanan) && (
+          <Bagian judul="Pengiriman">
+            <FormPengiriman key={o.id} o={o} onTersimpan={(baru) => setData([{ data: { ...o, ...baru } }, katalog])} />
+          </Bagian>
+        )}
 
         <div className="flex flex-wrap gap-2 border-t border-garis pt-6">
           {o.desain_id && (
@@ -218,6 +303,28 @@ export default function AdminDetailPesanan() {
       </div>
 
       <WhatsappCustomerModal terbuka={wa} onTutup={() => setWa(false)} order={o} />
+      <Dialog
+        terbuka={konfirmasiLanjut}
+        onTutup={() => setKonfirmasiLanjut(false)}
+        judul={`Ubah status ke ${berikutnya ?? ''}?`}
+        keterangan={
+          berikutnya === 'Dalam Pengiriman'
+            ? `Resi ${kurirKirim === 'lainnya' ? kurirLainKirim : kurirKirim} ${resiKirim} dikirim ke WhatsApp pelanggan. Status tidak bisa dikembalikan.`
+            : 'Pelanggan dapat kabar lewat WhatsApp. Status tidak bisa dikembalikan.'
+        }
+        aksi={
+          <>
+            <Tombol varian="kedua" onClick={() => setKonfirmasiLanjut(false)} disabled={menyimpan}>
+              Kembali
+            </Tombol>
+            <Tombol onClick={lanjutkan} memuat={menyimpan} teksMemuat="Menyimpan...">
+              Ya, lanjutkan
+            </Tombol>
+          </>
+        }
+      >
+        {hasil?.nada === 'bahaya' && <Pesan nada="bahaya">{hasil.teks}</Pesan>}
+      </Dialog>
     </div>
   );
 }

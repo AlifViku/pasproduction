@@ -5,7 +5,7 @@ import { LabelStatus, KeadaanMemuat, KeadaanGalat, KeadaanKosong, kelasTombol } 
 import { JudulHalaman, Tabel, BarisKeadaan, sel } from '../../components/admin/Tabel';
 
 // Tahap yang dihitung "sedang diproduksi": setelah bayar diterima, sebelum selesai.
-const TAHAP_PRODUKSI = ['Pembayaran Diterima', 'Desain Direview', 'Pemotongan Kain', 'Sablon/Bordir', 'Penjahitan', 'Quality Control', 'Siap Dikirim'];
+const TAHAP_PRODUKSI = ['Pembayaran Diterima', 'Desain Direview', 'Pemotongan Kain', 'Sablon/Bordir', 'Penjahitan', 'Quality Control', 'Dalam Pengiriman'];
 
 export default function AdminDashboard() {
   const { data, memuat, galat, muatUlang } = useMuat(() => api.get('/admin/dashboard'));
@@ -22,7 +22,7 @@ export default function AdminDashboard() {
 
   return (
     <>
-      <JudulHalaman judul="Ringkasan" />
+      <JudulHalaman judul="Dashboard" />
 
       {memuat && !data ? (
         <KeadaanMemuat />
@@ -52,12 +52,11 @@ export default function AdminDashboard() {
               <h2 id="judul-tahap" className="text-lg font-bold">
                 Jumlah pesanan per tahap
               </h2>
-              <Link to="/admin/status" className={kelasTombol({ varian: 'teks' })}>
-                Buka papan produksi
-              </Link>
             </div>
-            <ol className="grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-garis bg-garis md:grid-cols-5">
-              {Object.entries(perStatus).map(([status, jumlah]) => (
+            <ol className="grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-garis bg-garis sm:grid-cols-3">
+              {Object.entries(perStatus)
+                .filter(([status]) => status !== 'Dibatalkan')
+                .map(([status, jumlah]) => (
                 <li key={status} className={`bg-permukaan px-4 py-3 ${jumlah === 0 ? 'text-tinta-lembut' : ''}`}>
                   <p className="text-sm">{status}</p>
                   <p className={`angka text-xl ${jumlah === 0 ? 'font-medium' : 'font-extrabold'}`}>{jumlah}</p>

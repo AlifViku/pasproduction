@@ -27,14 +27,49 @@ class AdminPesananTest extends TestCase
             ->assertJsonPath('errors.status.0', 'Pesanan belum dibayar, jadi belum bisa masuk produksi.');
     }
 
-    public function test_dp_belum_lunas_tidak_bisa_selesai(): void
+    public function test_dp_belum_lunas_tidak_bisa_lewat_quality_control(): void
     {
         $budi = $this->pelanggan();
         $pesanan = $this->buatPesanan($budi);
         $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'dp']);
 
-        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Penjahitan'])->assertOk();
-        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Selesai'])->assertUnprocessable();
+        $url = "/api/admin/pesanan/{$pesanan->id}/status";
+        // Melompat langsung ke pengiriman juga ditolak.
+        $this->sebagai($this->admin())->putJson($url, ['status' => 'Dalam Pengiriman'])->assertUnprocessable();
+        foreach (['Desain Direview', 'Pemotongan Kain', 'Sablon/Bordir', 'Penjahitan', 'Quality Control'] as $status) {
+            $this->sebagai($this->admin())->putJson($url, ['status' => $status])->assertOk();
+        }
+        foreach (['Dalam Pengiriman', 'Selesai'] as $status) {
+            $this->sebagai($this->admin())->putJson($url, ['status' => $status, 'kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.status.0', 'Pesanan belum lunas, jadi belum bisa dikirim. Kirim pengingat pelunasan dulu.');
+        }
+
+        // Setelah pelunasan lewat gateway, pesanan bisa dikirim.
+        $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'pelunasan'])->assertCreated();
+        $this->sebagai($this->admin())->putJson($url, ['status' => 'Dalam Pengiriman', 'kurir' => 'JNE', 'nomor_resi' => 'JNE123'])->assertOk();
+    }
+
+    public function test_dalam_pengiriman_wajib_kurir_dan_resi_lalu_wa_berisi_resi(): void
+    {
+        $this->aktifkanFonnte();
+        $budi = $this->pelanggan();
+        $pesanan = $this->buatPesanan($budi);
+        $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'lunas']);
+        $url = "/api/admin/pesanan/{$pesanan->id}/status";
+
+        $this->sebagai($this->admin())->putJson($url, ['status' => 'Dalam Pengiriman'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['kurir', 'nomor_resi']);
+        $this->assertNotSame('Dalam Pengiriman', $pesanan->fresh()->status_pesanan);
+
+        $this->sebagai($this->admin())->putJson($url, ['status' => 'Dalam Pengiriman', 'kurir' => 'SiCepat', 'nomor_resi' => 'SCP999'])
+            ->assertOk()
+            ->assertJsonPath('data.kurir', 'SiCepat')
+            ->assertJsonPath('data.nomor_resi', 'SCP999');
+        $this->assertNotNull($pesanan->fresh()->dikirim_pada);
+        $pesan = Notifikasi::where('pesanan_id', $pesanan->id)->latest('id')->value('pesan');
+        $this->assertStringContainsString('SCP999', $pesan);
     }
 
     public function test_status_tidak_dikenal_ditolak(): void
@@ -52,12 +87,34 @@ class AdminPesananTest extends TestCase
         $pesanan = $this->buatPesanan($budi);
         $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'lunas']);
 
-        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Quality Control'])->assertOk();
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Desain Direview'])->assertOk();
 
         $log = Notifikasi::where('pesanan_id', $pesanan->id)->latest('id')->first();
         $this->assertSame('sent', $log->status_kirim);
         $this->assertSame('6281234567890', $log->nomor_tujuan);
-        $this->assertStringContainsString('dicek jahitan dan sablonnya', $log->pesan);
+        $this->assertStringContainsString('sedang dicek tim kami', $log->pesan);
+    }
+
+    public function test_status_hanya_bisa_maju_tidak_bisa_mundur(): void
+    {
+        $budi = $this->pelanggan();
+        $pesanan = $this->buatPesanan($budi);
+        $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'lunas']);
+        $admin = $this->admin();
+        $url = "/api/admin/pesanan/{$pesanan->id}/status";
+
+        // Boleh melewati tahap.
+        $this->sebagai($admin)->putJson($url, ['status' => 'Penjahitan'])->assertOk();
+        // Tidak bisa mundur atau tetap.
+        $this->sebagai($admin)->putJson($url, ['status' => 'Desain Direview'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', 'Status tidak bisa mundur atau tetap di Penjahitan.');
+        $this->sebagai($admin)->putJson($url, ['status' => 'Penjahitan'])->assertUnprocessable();
+
+        $this->sebagai($admin)->putJson($url, ['status' => 'Selesai'])->assertOk();
+        $this->sebagai($admin)->putJson($url, ['status' => 'Dalam Pengiriman', 'kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', 'Pesanan ini sudah selesai.');
     }
 
     public function test_pesanan_baru_kirim_wa_ke_pelanggan_dan_admin_tanpa_rekening_karangan(): void
@@ -163,6 +220,12 @@ class AdminPesananTest extends TestCase
             ->assertJsonValidationErrors('nomor_resi');
 
         $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'lunas']);
+        // Sudah dibayar tapi belum Dalam Pengiriman: masih ditolak.
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.nomor_resi.0', 'Ubah status ke Dalam Pengiriman dulu sebelum mengisi resi.');
+
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Dalam Pengiriman', 'kurir' => 'TIKI', 'nomor_resi' => 'AWAL1'])->assertOk();
         $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
             ->assertOk()
             ->assertJsonPath('data.kurir', 'JNE')
@@ -171,5 +234,42 @@ class AdminPesananTest extends TestCase
         $this->sebagai($budi)->getJson("/api/pesanan/{$pesanan->id}")->assertJsonPath('data.nomor_resi', 'JNE123');
         $this->assertNotNull($pesanan->fresh()->dikirim_pada);
         $this->sebagai($budi)->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'X'])->assertForbidden();
+    }
+
+    public function test_admin_tidak_bisa_membatalkan_pesanan(): void
+    {
+        $budi = $this->pelanggan();
+        $pesanan = $this->buatPesanan($budi);
+
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Dibatalkan'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/batal")->assertOk();
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/status", ['status' => 'Menunggu Pembayaran'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', 'Pesanan ini sudah dibatalkan pelanggan.');
+    }
+
+    public function test_masuk_quality_control_mengirim_pengingat_pelunasan_untuk_pesanan_dp(): void
+    {
+        $this->aktifkanFonnte();
+        $budi = $this->pelanggan();
+        $dp = $this->buatPesanan($budi);
+        $this->sebagai($budi)->postJson("/api/pesanan/{$dp->id}/bayar", ['skema' => 'dp']);
+        $lunas = $this->buatPesanan($budi);
+        $this->sebagai($budi)->postJson("/api/pesanan/{$lunas->id}/bayar", ['skema' => 'lunas']);
+        $admin = $this->admin();
+
+        // Sebelum Quality Control belum ada pengingat.
+        $this->sebagai($admin)->putJson("/api/admin/pesanan/{$dp->id}/status", ['status' => 'Penjahitan'])->assertOk();
+        $this->assertSame(0, Notifikasi::where('pesanan_id', $dp->id)->where('pesan', 'like', '%sudah masuk tahap akhir%')->count());
+
+        $this->sebagai($admin)->putJson("/api/admin/pesanan/{$dp->id}/status", ['status' => 'Quality Control'])->assertOk();
+        $this->assertSame(1, Notifikasi::where('pesanan_id', $dp->id)->where('pesan', 'like', '%sudah masuk tahap akhir%')->count());
+
+        // Pesanan lunas tidak pernah dapat pengingat.
+        $this->sebagai($admin)->putJson("/api/admin/pesanan/{$lunas->id}/status", ['status' => 'Quality Control'])->assertOk();
+        $this->assertSame(0, Notifikasi::where('pesanan_id', $lunas->id)->where('pesan', 'like', '%sudah masuk tahap akhir%')->count());
     }
 }

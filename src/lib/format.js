@@ -8,7 +8,8 @@ export const labelSkema = { dp: 'DP 50%', lunas: 'Lunas', pelunasan: 'Pelunasan'
 
 export function labelUkuran(d) {
   if (d.tipe_ukuran === 'standard') return `Standar (${d.ukuran})`;
-  return `Custom (PB:${d.panjang_badan}, LD:${d.lebar_dada}, PL:${d.panjang_lengan}, LB:${d.lebar_bahu})`;
+  // Nama lengkap, bukan singkatan PB/LD/PL/LB, supaya admin dan pelanggan langsung paham.
+  return `Custom (panjang badan ${d.panjang_badan}, lebar dada ${d.lebar_dada}, panjang lengan ${d.panjang_lengan}, lebar bahu ${d.lebar_bahu} cm)`;
 }
 
 export function nomorWa(nomor) {

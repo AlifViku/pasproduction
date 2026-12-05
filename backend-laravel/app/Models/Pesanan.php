@@ -19,7 +19,7 @@ class Pesanan extends Model
         'Sablon/Bordir',
         'Penjahitan',
         'Quality Control',
-        'Siap Dikirim',
+        'Dalam Pengiriman',
         'Selesai',
         'Dibatalkan',
     ];

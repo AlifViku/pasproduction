@@ -67,7 +67,7 @@ export const api = {
   get: (path, query) => kirim('GET', path, { query }),
   post: (path, body) => kirim('POST', path, { body }),
   put: (path, body) => kirim('PUT', path, { body }),
-  delete: (path) => kirim('DELETE', path),
+  delete: (path, body) => kirim('DELETE', path, { body }),
 };
 
 // URL file dari Storage Laravel dibuat relatif supaya lewat proxy yang sama (three.js butuh gambar satu origin).

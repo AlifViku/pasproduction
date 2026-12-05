@@ -5,6 +5,7 @@ import { Check, Shirt } from 'lucide-react';
 import { api, urlAset } from '../../lib/api';
 import { rupiah, tanggal, labelUkuran, useMuat } from '../../lib/format';
 import { Panel, Isian, Pilihan, Tombol, Pesan, KeadaanGalat, KeadaanMemuat, kelasTombol } from '../../components/dasar';
+import DialogUkuran from '../../components/ui/DialogUkuran';
 
 const unik = (arr) => [...new Set(arr)];
 const LABEL_LENGAN = { short: 'Lengan pendek', long: 'Lengan panjang' };
@@ -49,6 +50,7 @@ function FormPesanan() {
   const [jumlah, setJumlah] = useState(1);
   const [galatItem, setGalatItem] = useState('');
   const [langkah, setLangkah] = useState(0);
+  const [lihatPanduan, setLihatPanduan] = useState(false);
   const [galatLangkah, setGalatLangkah] = useState('');
 
   // Model kaos selalu mengikuti desain (lengan pendek/panjang dipilih di awal editor), tidak bisa diganti di sini.
@@ -217,7 +219,15 @@ function FormPesanan() {
           )}
 
           {langkah === 1 && (
-            <Panel judul="Ukuran dan jumlah" keterangan={`Minimal ${minKuantitas} pcs total.`}>
+            <Panel
+              judul="Ukuran dan jumlah"
+              keterangan={`Minimal ${minKuantitas} pcs total.`}
+              aksi={
+                <button type="button" onClick={() => setLihatPanduan(true)} className={kelasTombol({ varian: 'teks', className: '-mr-2' })}>
+                  Lihat panduan ukuran
+                </button>
+              }
+            >
               <fieldset>
                 <legend className="sr-only">Jenis ukuran</legend>
                 <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -242,7 +252,7 @@ function FormPesanan() {
               <div className="mt-4 grid items-end gap-4 sm:grid-cols-[1fr_7rem_auto]">
                 {tipeUkuran === 'standard' ? (
                   <Pilihan label="Ukuran" value={ukuran} onChange={(e) => setUkuran(e.target.value)}>
-                    {(katalog?.ukuran || ['S', 'M', 'L', 'XL', 'XXL']).map((u) => (
+                    {(katalog?.ukuran || ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL']).map((u) => (
                       <option key={u}>{u}</option>
                     ))}
                   </Pilihan>
@@ -400,6 +410,9 @@ function FormPesanan() {
           {kurang > 0 && <p className="mt-3 text-sm text-tinta-lembut">Kurang {kurang} pcs lagi.</p>}
         </aside>
       </form>
+
+      {/* Panduan mengikuti model kaos dari desain: lengan panjang atau lengan pendek. */}
+      <DialogUkuran terbuka={lihatPanduan} onTutup={() => setLihatPanduan(false)} lengan={produkAktif?.tipe_lengan} />
     </div>
   );
 }

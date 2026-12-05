@@ -1,13 +1,14 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { api } from '../../lib/api';
-import { useMuat, labelUkuran } from '../../lib/format';
-import { desainKeEditor, editorKeFormData, sisiLapisan } from '../../lib/desain';
+import { useMuat } from '../../lib/format';
+import { desainKeEditor } from '../../lib/desain';
 import AdeganKaos from '../../components/kaos3d/AdeganKaos';
-import PanelEditor, { tabUntuk } from '../../components/kaos3d/PanelEditor';
-import { Tombol, Pesan, Dialog, LabelStatus, KeadaanMemuat, KeadaanGalat, kelasTombol } from '../../components/dasar';
+import DialogUkuran from '../../components/ui/DialogUkuran';
+import { cm, ukurDetail } from '../../lib/ukuran';
+import { Pesan, LabelStatus, KeadaanMemuat, KeadaanGalat, kelasTombol } from '../../components/dasar';
 
 const LABEL_LENGAN = { short: 'Lengan pendek', long: 'Lengan panjang' };
 
@@ -33,8 +34,40 @@ function PilihSisi({ sisi, onUbah }) {
   );
 }
 
-function RincianPesanan({ order, desain }) {
+// Kartu satu baris ukuran: size dan jumlah, lalu LD, LB, PB, PL. Kartu terpilih menentukan angka di garis ukur 3D.
+function KartuUkuran({ d, lengan, terpilih, onPilih }) {
+  const ukur = ukurDetail(d, lengan);
+  return (
+    <button
+      type="button"
+      aria-pressed={terpilih}
+      onClick={onPilih}
+      className={`w-full rounded-panel border p-3 text-left transition-colors duration-[120ms] ${
+        terpilih ? 'border-brand-tua bg-brand-muda shadow-[inset_0_0_0_1px_var(--color-brand-tua)]' : 'border-garis hover:border-garis-kuat'
+      }`}
+    >
+      <span className="flex justify-between gap-3">
+        <span className={`font-bold ${terpilih ? 'text-brand-tua' : ''}`}>{d.tipe_ukuran === 'standard' ? `Size ${d.ukuran}` : 'Ukuran custom'}</span>
+        <span className="angka text-sm font-semibold text-tinta-lembut">{d.kuantitas} pcs</span>
+      </span>
+      {ukur && (
+        <span className="mt-2 grid grid-cols-4 gap-1 text-center">
+          {Object.entries(ukur).map(([kode, nilai]) => (
+            <span key={kode} className="rounded-tombol bg-permukaan px-1 py-1">
+              <span className="block text-xs font-semibold text-tinta-lembut">{kode}</span>
+              <span className="angka block font-bold">{cm(nilai)}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function RincianPesanan({ order, desain, lengan, dipilih, onPilih, garis, onGaris }) {
   const teks = desain.lapisan.filter((l) => l.jenis === 'teks');
+  const [lihatPanduan, setLihatPanduan] = useState(false);
+  const detailTerpilih = order.detail?.[dipilih];
   return (
     <div className="space-y-6 p-5">
       <div>
@@ -80,183 +113,94 @@ function RincianPesanan({ order, desain }) {
       {desain.gradien && <Pesan nada="peringatan">Kaos gradien: konfirmasi harga cetak penuh ke customer.</Pesan>}
 
       <div>
-        <h3 className="font-bold">Ukuran ({order.total_kuantitas} pcs)</h3>
-        <ul className="mt-2 divide-y divide-garis border-y border-garis text-[15px]">
-          {(order.detail ?? []).map((d) => (
-            <li key={d.id} className="flex justify-between gap-4 py-2">
-              <span>{labelUkuran(d)}</span>
-              <span className="angka font-semibold">{d.kuantitas} pcs</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">
+            Ukuran <span className="angka font-medium text-tinta-lembut">({order.total_kuantitas} pcs)</span>
+          </h3>
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={garis} onChange={(e) => onGaris(e.target.checked)} className="h-4 w-4 accent-brand-tua" />
+            Garis ukur
+          </label>
+        </div>
+        <p className="text-sm text-tinta-lembut">Pilih ukuran untuk melihat garisnya di kaos. Satuan cm.</p>
+        <ul className="mt-3 space-y-2">
+          {(order.detail ?? []).map((d, i) => (
+            <li key={d.id}>
+              <KartuUkuran d={d} lengan={lengan} terpilih={dipilih === i} onPilih={() => onPilih(i)} />
             </li>
           ))}
         </ul>
-        {(order.detail ?? []).some((d) => d.tipe_ukuran === 'custom') && (
-          <p className="mt-2 text-sm text-tinta-lembut">PB panjang badan, LD lebar dada, PL panjang lengan, LB lebar bahu (cm).</p>
-        )}
+        <button type="button" onClick={() => setLihatPanduan(true)} className={kelasTombol({ varian: 'teks', className: '-ml-2 mt-1' })}>
+          Lihat panduan ukuran
+        </button>
+        <DialogUkuran
+          terbuka={lihatPanduan}
+          onTutup={() => setLihatPanduan(false)}
+          lengan={lengan}
+          size={detailTerpilih?.tipe_ukuran === 'standard' ? detailTerpilih.ukuran : null}
+        />
       </div>
     </div>
   );
 }
 
-function Isi({ order, setOrder, isAdmin }) {
+// Lihat desain pesanan (pelanggan dan admin). Desain yang sudah dipesan terkunci, jadi tidak ada mode edit.
+function Isi({ order, isAdmin }) {
   const navigate = useNavigate();
-  const tersimpan = useMemo(() => desainKeEditor(order.desain), [order.desain]);
-  const [desain, setDesain] = useState(tersimpan);
-  const [mengedit, setMengedit] = useState(false);
-  const [terpilihId, setTerpilihId] = useState(null);
+  const desain = useMemo(() => desainKeEditor(order.desain), [order.desain]);
   const [sisi, setSisi] = useState('front');
   const [resetKamera, setResetKamera] = useState(0);
-  const [tab, setTab] = useState('warna');
-  const [menyimpan, setMenyimpan] = useState(false);
-  const [pesan, setPesan] = useState(null);
-  const [konfirmasiBatal, setKonfirmasiBatal] = useState(false);
+  const [dipilih, setDipilih] = useState(0);
+  const [garis, setGaris] = useState(true);
+  const lengan = order.produk?.tipe_lengan ?? desain.lengan;
+  // Garis ukur hanya di sisi depan; dari belakang garisnya akan terbalik dan menutupi desain.
+  const ukur = garis && sisi === 'front' ? ukurDetail(order.detail?.[dipilih], lengan) : null;
 
-  const ubah = useCallback((patch) => setDesain((d) => ({ ...d, ...patch })), []);
-  const ubahLapisan = useCallback(
-    (id, patch) => setDesain((d) => ({ ...d, lapisan: d.lapisan.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
-    [],
-  );
-  const pilih = useCallback(
-    (id) => {
-      setTerpilihId(id);
-      const l = desain.lapisan.find((x) => x.id === id);
-      if (l) setTab(tabUntuk(l));
-    },
-    [desain.lapisan],
-  );
   // Sisi berubah dari tombol (kamera ikut diputar) atau dari kamera yang diputar pengguna.
-  const aturSisi = (s) => {
-    setSisi(s);
-    const l = desain.lapisan.find((x) => x.id === terpilihId);
-    if (l && sisiLapisan(l) !== s) setTerpilihId(null);
-  };
   const gantiSisi = (s) => {
-    aturSisi(s);
+    setSisi(s);
     setResetKamera((n) => n + 1);
-  };
-
-  const batalEdit = () => {
-    setDesain(tersimpan);
-    setMengedit(false);
-    setTerpilihId(null);
-    setKonfirmasiBatal(false);
-  };
-
-  const simpan = async () => {
-    setMenyimpan(true);
-    setPesan(null);
-    try {
-      const res = await api.post(`/admin/desain/${order.desain.id}`, await editorKeFormData(desain, tersimpan));
-      setOrder({ ...order, desain: res.data });
-      setDesain(desainKeEditor(res.data));
-      setMengedit(false);
-      setTerpilihId(null);
-      setPesan({ nada: 'sukses', teks: 'Desain tersimpan.' });
-    } catch (err) {
-      setPesan({ nada: 'bahaya', teks: `Desain gagal disimpan: ${err.message}` });
-    } finally {
-      setMenyimpan(false);
-    }
   };
 
   const kembali = isAdmin ? `/admin/orders/${order.id}` : `/status/${order.id}`;
 
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-latar">
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-garis bg-permukaan px-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => (mengedit ? setKonfirmasiBatal(true) : navigate(kembali))}
-            className={kelasTombol({ varian: 'teks', className: 'text-tinta' })}
-            aria-label={mengedit ? 'Batal edit' : 'Kembali'}
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold">{mengedit ? 'Edit desain' : 'Desain pesanan'}</h1>
-            <p className="angka truncate text-sm text-tinta-lembut">
-              {order.kode_pesanan}
-              {isAdmin && order.pelanggan?.nama && ` · ${order.pelanggan.nama}`}
-              {desain.diedit_admin && !mengedit && ' · direvisi admin'}
-            </p>
-          </div>
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-garis bg-permukaan px-3 sm:px-5">
+        <button type="button" onClick={() => navigate(kembali)} className={kelasTombol({ varian: 'teks', className: 'text-tinta' })} aria-label="Kembali">
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="truncate text-lg font-bold">Desain pesanan</h1>
+          <p className="angka truncate text-sm text-tinta-lembut">
+            {order.kode_pesanan}
+            {isAdmin && order.pelanggan?.nama && ` · ${order.pelanggan.nama}`}
+          </p>
         </div>
-        {isAdmin &&
-          (mengedit ? (
-            <div className="flex gap-2">
-              <Tombol varian="kedua" onClick={() => setKonfirmasiBatal(true)} disabled={menyimpan}>
-                Batal
-              </Tombol>
-              <Tombol onClick={simpan} memuat={menyimpan} teksMemuat="Menyimpan...">
-                Simpan
-              </Tombol>
-            </div>
-          ) : (
-            <Tombol varian="kedua" onClick={() => setMengedit(true)}>
-              Edit desain
-            </Tombol>
-          ))}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         <aside className="flex min-h-0 flex-1 flex-col border-t border-garis bg-permukaan lg:w-[23rem] lg:flex-none lg:border-r lg:border-t-0">
-          {mengedit ? (
-            <PanelEditor
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <RincianPesanan
+              order={order}
               desain={desain}
-              ubah={ubah}
-              terpilihId={terpilihId}
-              onPilih={pilih}
-              sisi={sisi}
-              setSisi={gantiSisi}
-              tab={tab}
-              setTab={setTab}
-              denganAi={false}
+              lengan={lengan}
+              dipilih={dipilih}
+              onPilih={setDipilih}
+              garis={garis}
+              onGaris={setGaris}
             />
-          ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <RincianPesanan order={order} desain={desain} />
-            </div>
-          )}
+          </div>
         </aside>
 
         <main id="konten" className="relative h-[45vh] shrink-0 lg:h-auto lg:flex-1">
-          <AdeganKaos
-            desain={desain}
-            sisi={sisi}
-            resetKamera={resetKamera}
-            bisaEdit={mengedit}
-            terpilihId={terpilihId}
-            onPilih={pilih}
-            onUbahLapisan={ubahLapisan}
-            onSisi={aturSisi}
-          />
-          {pesan && (
-            <div className="absolute inset-x-3 top-3 sm:left-auto sm:right-4 sm:max-w-sm">
-              <Pesan nada={pesan.nada}>{pesan.teks}</Pesan>
-            </div>
-          )}
+          <AdeganKaos desain={desain} sisi={sisi} resetKamera={resetKamera} bisaEdit={false} ukur={ukur} terpilihId={null} onPilih={() => {}} onUbahLapisan={() => {}} onSisi={setSisi} />
           <div className="absolute inset-x-0 bottom-3 flex justify-center sm:bottom-5">
             <PilihSisi sisi={sisi} onUbah={gantiSisi} />
           </div>
         </main>
       </div>
-
-      <Dialog
-        terbuka={konfirmasiBatal}
-        onTutup={() => setKonfirmasiBatal(false)}
-        judul="Batalkan perubahan?"
-        keterangan="Desain kembali ke versi tersimpan."
-        aksi={
-          <>
-            <Tombol varian="kedua" onClick={() => setKonfirmasiBatal(false)}>
-              Lanjut edit
-            </Tombol>
-            <Tombol varian="bahaya" onClick={batalEdit}>
-              Batalkan perubahan
-            </Tombol>
-          </>
-        }
-      />
     </div>
   );
 }
@@ -265,7 +209,7 @@ export default function AdminDesignPreview() {
   const { id } = useParams();
   const currentUser = useStore((s) => s.currentUser);
   const isAdmin = currentUser?.role === 'admin';
-  const { data, setData, memuat, galat, muatUlang } = useMuat(() => api.get(isAdmin ? `/admin/pesanan/${id}` : `/pesanan/${id}`), [id, isAdmin]);
+  const { data, memuat, galat, muatUlang } = useMuat(() => api.get(isAdmin ? `/admin/pesanan/${id}` : `/pesanan/${id}`), [id, isAdmin]);
   const order = data?.data;
 
   if (memuat && !order) return <KeadaanMemuat teks="Memuat desain..." className="min-h-screen" />;
@@ -285,7 +229,7 @@ export default function AdminDesignPreview() {
     );
   }
 
-  return <Isi order={order} setOrder={(o) => setData({ ...data, data: o })} isAdmin={isAdmin} />;
+  return <Isi order={order} isAdmin={isAdmin} />;
 }
 
 function TautanKembali({ isAdmin }) {

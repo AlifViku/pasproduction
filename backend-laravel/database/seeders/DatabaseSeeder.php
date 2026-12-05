@@ -3,7 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\PengaturanSistem;
+use App\Models\Bahan;
 use App\Models\Produk;
+use App\Models\Sablon;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use RuntimeException;
@@ -36,6 +38,9 @@ class DatabaseSeeder extends Seeder
             'long' => [[12, 23, 80000], [24, 100, 75000], [101, null, 70000]],
         ];
         $namaProduk = ['short' => 'Kaos Lengan Pendek', 'long' => 'Kaos Lengan Panjang'];
+
+        Bahan::firstOrCreate(['nama' => 'Combed Kenari 30s']);
+        Sablon::firstOrCreate(['nama' => 'Plastisol']);
 
         foreach ($daftarHarga as $lengan => $tier) {
             $produk = Produk::updateOrCreate(

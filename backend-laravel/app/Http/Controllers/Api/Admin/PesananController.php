@@ -44,20 +44,55 @@ class PesananController extends Controller
 
     public function updateStatus(Request $request, Pesanan $pesanan, NotifikasiHelper $notifikasi, PembayaranService $pembayaran): PesananResource
     {
-        $data = $request->validate(['status' => ['required', Rule::in(Pesanan::STATUS)]]);
+        // Pembatalan hanya dari pelanggan (sebelum bayar), jadi admin tidak bisa memilih Dibatalkan
+        // dan pesanan yang sudah dibatalkan tidak bisa dihidupkan lagi.
+        // Pindah ke Dalam Pengiriman wajib menyertakan kurir dan nomor resi.
+        $data = $request->validate([
+            'status' => ['required', Rule::in(array_diff(Pesanan::STATUS, ['Dibatalkan']))],
+            'kurir' => ['required_if:status,Dalam Pengiriman', 'nullable', 'string', 'max:50'],
+            'nomor_resi' => ['required_if:status,Dalam Pengiriman', 'nullable', 'string', 'max:100'],
+        ], [
+            'kurir.required_if' => 'Pilih kurir dulu.',
+            'nomor_resi.required_if' => 'Isi nomor resi dulu sebelum mengubah status ke Dalam Pengiriman.',
+        ]);
         $baru = $data['status'];
 
-        $belumBayar = $pesanan->totalDibayar() <= 0;
-        if ($belumBayar && ! in_array($baru, ['Menunggu Pembayaran', 'Dibatalkan'], true)) {
-            throw ValidationException::withMessages(['status' => 'Pesanan belum dibayar, jadi belum bisa masuk produksi.']);
-        }
-        if ($baru === 'Selesai' && $pembayaran->sisaTagihan($pesanan) > 0) {
-            throw ValidationException::withMessages(['status' => 'Pesanan belum lunas. Kirim pengingat pelunasan dulu.']);
+        if ($pesanan->status_pesanan === 'Dibatalkan') {
+            throw ValidationException::withMessages(['status' => 'Pesanan ini sudah dibatalkan pelanggan.']);
         }
 
-        if ($pesanan->status_pesanan !== $baru) {
+        // Menunggu Pembayaran ke Pembayaran Diterima terjadi otomatis saat pelanggan membayar.
+        if ($pesanan->totalDibayar() <= 0) {
+            throw ValidationException::withMessages(['status' => 'Pesanan belum dibayar, jadi belum bisa masuk produksi.']);
+        }
+
+        // Status produksi hanya boleh maju (boleh melewati tahap), tidak bisa mundur ke tahap sebelumnya.
+        $alur = array_values(array_diff(Pesanan::STATUS, ['Dibatalkan']));
+        if ($pesanan->status_pesanan === 'Selesai') {
+            throw ValidationException::withMessages(['status' => 'Pesanan ini sudah selesai.']);
+        }
+        if (array_search($baru, $alur, true) <= array_search($pesanan->status_pesanan, $alur, true)) {
+            throw ValidationException::withMessages(['status' => "Status tidak bisa mundur atau tetap di {$pesanan->status_pesanan}."]);
+        }
+        // Kaos baru dikirim setelah lunas: tahap setelah Quality Control butuh sisa tagihan nol.
+        if (array_search($baru, $alur, true) > array_search('Quality Control', $alur, true) && $pembayaran->sisaTagihan($pesanan) > 0) {
+            throw ValidationException::withMessages(['status' => 'Pesanan belum lunas, jadi belum bisa dikirim. Kirim pengingat pelunasan dulu.']);
+        }
+
+        $sebelum = array_search($pesanan->status_pesanan, $alur, true);
+        if ($baru === 'Dalam Pengiriman') {
+            // Satu WhatsApp berisi kurir dan nomor resi, menggantikan kabar status biasa.
+            $pesanan->update(['status_pesanan' => $baru, 'kurir' => trim($data['kurir']), 'nomor_resi' => trim($data['nomor_resi']), 'dikirim_pada' => now()]);
+            $notifikasi->kirimResi($pesanan);
+        } else {
             $pesanan->update(['status_pesanan' => $baru]);
             $notifikasi->kirimUpdateStatus($pesanan);
+        }
+
+        // Pelunasan ditagih mulai Quality Control: saat pesanan DP baru melewati tahap itu, pelanggan dapat pengingat.
+        $qc = array_search('Quality Control', $alur, true);
+        if ($sebelum < $qc && array_search($baru, $alur, true) >= $qc && $pembayaran->sisaTagihan($pesanan) > 0) {
+            $notifikasi->kirimPengingatPelunasan($pesanan);
         }
 
         return new PesananResource($pesanan->load('pelanggan', 'produk', 'detail', 'pembayaran'));
@@ -71,8 +106,9 @@ class PesananController extends Controller
             'nomor_resi' => ['required', 'string', 'max:100'],
         ], [], ['nomor_resi' => 'nomor resi']);
 
-        if ($pesanan->totalDibayar() <= 0 || $pesanan->status_pesanan === 'Dibatalkan') {
-            throw ValidationException::withMessages(['nomor_resi' => 'Resi hanya bisa diisi untuk pesanan yang sudah dibayar dan tidak dibatalkan.']);
+        // Resi diisi saat kaos dikirim: status harus sudah Dalam Pengiriman (atau Selesai, untuk koreksi).
+        if (! in_array($pesanan->status_pesanan, ['Dalam Pengiriman', 'Selesai'], true)) {
+            throw ValidationException::withMessages(['nomor_resi' => 'Ubah status ke Dalam Pengiriman dulu sebelum mengisi resi.']);
         }
 
         $resiBaru = $pesanan->nomor_resi !== $data['nomor_resi'] || $pesanan->kurir !== $data['kurir'];

@@ -7,7 +7,7 @@ const NADA_STATUS = {
   'Sablon/Bordir': 'netral',
   Penjahitan: 'netral',
   'Quality Control': 'netral',
-  'Siap Dikirim': 'netral',
+  'Dalam Pengiriman': 'netral',
   Selesai: 'sukses',
   Lunas: 'sukses',
   Dibatalkan: 'bahaya',

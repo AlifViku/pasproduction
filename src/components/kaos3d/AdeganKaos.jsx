@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, ContactShadows, useGLTF, useTexture, Decal } from '@react-three/drei';
 import * as THREE from 'three';
 import { cariFont, cssFont, muatFont } from './font';
+import GarisUkur from './GarisUkur';
 
 // Lengan panjang dibuat dari model lengan pendek oleh scripts/buat_kaos_lengan_panjang.py.
 const MODEL = { short: '/shirt_baked.glb', long: '/shirt_long.glb' };
@@ -240,7 +241,7 @@ function diSudut(l, aspek, p) {
   return kena ? d : null;
 }
 
-function Kaos({ desain, bisaEdit, terpilihId, onPilih, onUbahLapisan }) {
+function Kaos({ desain, bisaEdit, terpilihId, onPilih, onUbahLapisan, ukur }) {
   const { nodes } = useGLTF(MODEL[desain.lengan] ?? MODEL.short);
   const mesh = useMemo(() => Object.values(nodes).find((n) => n.isMesh), [nodes]);
   const material = useMaterialKaos(mesh.material, desain.warna, desain.gradien);
@@ -347,6 +348,7 @@ function Kaos({ desain, bisaEdit, terpilihId, onPilih, onUbahLapisan }) {
         )}
         {bisaEdit && terpilih && <KotakPilih lapisan={terpilih} aspek={aspekRef.current[terpilih.id] ?? 1} />}
       </mesh>
+      {ukur && <GarisUkur ukur={ukur} lengan={desain.lengan} />}
     </group>
   );
 }
@@ -430,6 +432,8 @@ export default function AdeganKaos({
   onUbahLapisan = () => {},
   onSiap = () => {},
   onSisi = () => {},
+  // Garis ukur LD, LB, PB, PL (cm) di depan kaos; null = tidak ditampilkan.
+  ukur = null,
   className = '',
 }) {
   return (
@@ -451,6 +455,7 @@ export default function AdeganKaos({
             terpilihId={terpilihId}
             onPilih={onPilih}
             onUbahLapisan={onUbahLapisan}
+            ukur={ukur}
           />
         </Suspense>
         <ContactShadows position={[0, -1.8, 0]} opacity={0.35} scale={10} blur={2.4} far={3} />

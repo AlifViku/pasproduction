@@ -16,7 +16,8 @@ export default function AdminOrders() {
     Promise.all([api.get('/admin/pesanan', { per_halaman: 500 }), api.get('/katalog')]),
   );
   const orders = data?.[0].data || [];
-  const semuaStatus = data?.[1].status_pesanan || [];
+  // Dibatalkan tidak ditawarkan ke admin; pembatalan hanya dari pelanggan.
+  const semuaStatus = (data?.[1].status_pesanan || []).filter((s) => s !== 'Dibatalkan');
   const [cari, setCari] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
 
@@ -60,9 +61,7 @@ export default function AdminOrders() {
           tampil.map((o) => (
             <tr key={o.id}>
               <td className={sel}>
-                <Link to={`/admin/orders/${o.id}`} className="angka whitespace-nowrap font-semibold text-brand-tua underline underline-offset-4 hover:decoration-2">
-                  {o.kode_pesanan}
-                </Link>
+                <p className="angka whitespace-nowrap font-semibold">{o.kode_pesanan}</p>
                 <p className="whitespace-nowrap text-sm text-tinta-lembut">{tanggal(o.tanggal_pesanan)}</p>
               </td>
               <td className={`${sel} min-w-32`}>{o.pelanggan?.nama}</td>

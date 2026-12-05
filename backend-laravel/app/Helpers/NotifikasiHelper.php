@@ -19,7 +19,7 @@ class NotifikasiHelper
         'Sablon/Bordir' => 'Desain sedang disablon ke kain.',
         'Penjahitan' => 'Potongan kain sedang dijahit.',
         'Quality Control' => 'Kaos sedang dicek jahitan dan sablonnya satu per satu.',
-        'Siap Dikirim' => 'Kaos sudah dipacking dan siap dikirim atau diambil di workshop.',
+        'Dalam Pengiriman' => 'Kaos sedang dalam perjalanan ke alamatmu. Nomor resinya ada di menu Riwayat pesanan.',
         'Selesai' => 'Pesanan selesai. Terima kasih sudah pesan di PAS Production.',
         'Dibatalkan' => 'Pesanan ini dibatalkan. Balas pesan ini kalau ada yang mau ditanyakan.',
     ];
@@ -104,8 +104,7 @@ class NotifikasiHelper
             return;
         }
 
-        $this->kePelanggan($pesanan, implode("
-", [
+        $this->kePelanggan($pesanan, implode("\n", [
             "Halo Kak {$pesanan->pelanggan->nama},",
             '',
             "Pesanan {$pesanan->kode_pesanan} sudah dikirim lewat {$pesanan->kurir}.",

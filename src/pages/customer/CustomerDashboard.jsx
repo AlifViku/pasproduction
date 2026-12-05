@@ -53,7 +53,6 @@ export default function CustomerDashboard() {
           <KeadaanKosong
             judul="Belum ada pesanan"
             keterangan="Rancang kaos di editor, lalu pesan dari sana."
-            aksi={<TautanTombol to="/design">Rancang kaos</TautanTombol>}
           />
         ) : (
           <ul className="-my-3 divide-y divide-garis">
