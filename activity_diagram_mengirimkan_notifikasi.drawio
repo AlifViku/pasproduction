@@ -1,0 +1,123 @@
+<mxfile host="app.diagrams.net" modified="2026-11-24T06:51:00.000Z" agent="Antigravity" version="21.0.0" type="device">
+  <diagram id="NotifikasiDiagram" name="Activity Diagram Mengirimkan Notifikasi">
+    <mxGraphModel dx="1200" dy="1400" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        
+        <!-- Header Container / Title -->
+        <mxCell id="title_box" value="Activity Diagram Mengirimkan Notifikasi" style="swimlane;html=1;childLayout=stackLayout;startSize=40;rounded=0;shadow=0;comic=0;labelBackgroundColor=none;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=14;fontStyle=1;align=center;" vertex="1" parent="1">
+          <mxGeometry x="60" y="40" width="700" height="880" as="geometry" />
+        </mxCell>
+
+        <!-- Swimlane: Sistem -->
+        <mxCell id="lane_sistem" value="Sistem" style="swimlane;html=1;startSize=30;rounded=0;shadow=0;comic=0;labelBackgroundColor=none;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=13;fontStyle=1;align=center;" vertex="1" parent="title_box">
+          <mxGeometry y="40" width="350" height="840" as="geometry" />
+        </mxCell>
+
+        <!-- Swimlane: Fonnte -->
+        <mxCell id="lane_fonnte" value="Fonnte" style="swimlane;html=1;startSize=30;rounded=0;shadow=0;comic=0;labelBackgroundColor=none;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=13;fontStyle=1;align=center;" vertex="1" parent="title_box">
+          <mxGeometry x="350" y="40" width="350" height="840" as="geometry" />
+        </mxCell>
+
+        <!-- Sistem Elements -->
+        <!-- Initial Node -->
+        <mxCell id="node_start" value="" style="ellipse;html=1;shape=startState;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="lane_sistem">
+          <mxGeometry x="155" y="40" width="40" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Action S1: Menyiapkan Data Pesan Notifikasi -->
+        <mxCell id="act_s1" value="Menyiapkan Data&#xa;Pesan Notifikasi" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_sistem">
+          <mxGeometry x="85" y="120" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Action S2: Mengirim Permintaan ke API Fonnte -->
+        <mxCell id="act_s2" value="Mengirim Permintaan&#xa;ke API Fonnte" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_sistem">
+          <mxGeometry x="85" y="240" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Action S3: Mencatat Log Kesalahan Pengiriman -->
+        <mxCell id="act_s3" value="Mencatat Log&#xa;Kesalahan Pengiriman" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_sistem">
+          <mxGeometry x="85" y="520" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Fonnte Elements -->
+        <!-- Action F1: Menerima dan Memvalidasi Permintaan -->
+        <mxCell id="act_f1" value="Menerima dan&#xa;Memvalidasi Permintaan" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_fonnte">
+          <mxGeometry x="85" y="240" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Decision: Berhasil? -->
+        <mxCell id="dec_1" value="Berhasil?" style="rhombus;whiteSpace=wrap;html=1;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;" vertex="1" parent="lane_fonnte">
+          <mxGeometry x="125" y="340" width="100" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- Action F2: Mengembalikan Status Gagal -->
+        <mxCell id="act_f2" value="Mengembalikan Status&#xa;Gagal Kirim" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_fonnte">
+          <mxGeometry x="15" y="440" width="140" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Action F3: Meneruskan Pesan ke WhatsApp Pelanggan -->
+        <mxCell id="act_f3" value="Meneruskan Pesan ke&#xa;WhatsApp Pelanggan" style="rounded=1;whiteSpace=wrap;html=1;arcSize=25;strokeColor=#000000;strokeWidth=1;fillColor=#ffffff;fontFamily=Helvetica;fontSize=12;fontStyle=0;" vertex="1" parent="lane_fonnte">
+          <mxGeometry x="190" y="440" width="150" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- Final Node -->
+        <mxCell id="node_end" value="" style="ellipse;html=1;shape=endState;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="lane_fonnte">
+          <mxGeometry x="155" y="650" width="40" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Edges / Connections -->
+        <!-- Start -> S1 -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="node_start" target="act_s1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- S1 -> S2 -->
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_s1" target="act_s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- S2 -> F1 -->
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_s2" target="act_f1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- F1 -> Decision 1 -->
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_f1" target="dec_1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Decision 1 -> Tidak -> F2 -->
+        <mxCell id="e5_tidak" value="Tidak" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dec_1" target="act_f2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Decision 1 -> Ya -> F3 -->
+        <mxCell id="e6_ya" value="Ya" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dec_1" target="act_f3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- F2 -> S3 -->
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_f2" target="act_s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- S3 -> End -->
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_s3" target="node_end">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="235" y="730" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- F3 -> End -->
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=1.5;" edge="1" parent="1" source="act_f3" target="node_end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
