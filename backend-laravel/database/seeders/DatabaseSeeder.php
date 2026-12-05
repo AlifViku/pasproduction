@@ -35,17 +35,17 @@ class DatabaseSeeder extends Seeder
             'short' => [[12, 23, 70000], [24, 100, 65000], [101, null, 60000]],
             'long' => [[12, 23, 80000], [24, 100, 75000], [101, null, 70000]],
         ];
-        $namaProduk = ['short' => 'Kaos Oblong Lengan Pendek', 'long' => 'Kaos Oblong Lengan Panjang'];
+        $namaProduk = ['short' => 'Kaos Lengan Pendek', 'long' => 'Kaos Lengan Panjang'];
 
         foreach ($daftarHarga as $lengan => $tier) {
             $produk = Produk::updateOrCreate(
-                ['nama_produk' => $namaProduk[$lengan]],
-                ['model' => 'Oblong', 'tipe_lengan' => $lengan],
+                ['tipe_lengan' => $lengan],
+                ['nama_produk' => $namaProduk[$lengan], 'model' => 'Oblong'],
             );
 
             foreach ($tier as [$min, $maks, $harga]) {
                 $produk->harga()->updateOrCreate(
-                    ['jenis_bahan' => 'Combed Kenari 30s', 'jenis_sablon' => 'Sablon Plastisol', 'min_kuantitas' => $min],
+                    ['jenis_bahan' => 'Combed Kenari 30s', 'jenis_sablon' => 'Plastisol', 'min_kuantitas' => $min],
                     ['maks_kuantitas' => $maks, 'harga_satuan' => $harga],
                 );
             }

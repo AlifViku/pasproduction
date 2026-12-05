@@ -1,240 +1,403 @@
-import { useState, useEffect } from 'react';
-import { X, CheckCircle, QrCode, ArrowRight, MessageSquare, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { rupiah, labelSkema } from '../../lib/format';
+import { Dialog, Tombol, Pesan, Pilihan, kelasTombol } from '../dasar';
 
-// Payment gateway sekarang di-bypass di backend (langsung lunas); nanti diganti Solosmartpay tanpa mengubah modal ini.
+// Kartu pilihan berbentuk radio asli, jadi bisa dipilih pakai keyboard (panah) dan terbaca pembaca layar.
+function PilihanRadio({ name, value, terpilih, onPilih, judul, nilai, catatan }) {
+  return (
+    <label
+      className={`flex cursor-pointer gap-3 rounded-panel border p-3.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-tua ${
+        terpilih ? 'border-brand-tua bg-brand-muda shadow-[inset_0_0_0_1px_var(--color-brand-tua)]' : 'border-garis hover:border-garis-kuat'
+      }`}
+    >
+      <input type="radio" name={name} value={value} checked={terpilih} onChange={() => onPilih(value)} className="mt-1 accent-brand-tua" />
+      <span className="min-w-0">
+        <span className="block font-semibold">{judul}</span>
+        {nilai && <span className="angka block font-extrabold">{nilai}</span>}
+        {catatan && <span className="block text-sm text-tinta-lembut">{catatan}</span>}
+      </span>
+    </label>
+  );
+}
+
+function Baris({ label, children, tebal = false }) {
+  return (
+    <div className={`flex justify-between gap-4 ${tebal ? 'py-2.5' : 'py-2'}`}>
+      <dt className={tebal ? 'font-semibold' : 'text-tinta-lembut'}>{label}</dt>
+      <dd className={`angka ${tebal ? 'text-xl font-extrabold' : 'font-semibold'}`}>{children}</dd>
+    </div>
+  );
+}
+
+// QRIS dibatasi gateway sampai sekitar Rp 10 juta per transaksi (termasuk kode unik).
+const BATAS_QRIS = 9_999_000;
+
+const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : null);
+
+function TombolSalin({ teks }) {
+  const [tersalin, setTersalin] = useState(false);
+  return (
+    <Tombol
+      varian="kedua"
+      onClick={async () => {
+        await navigator.clipboard?.writeText(teks);
+        setTersalin(true);
+        setTimeout(() => setTersalin(false), 2000);
+      }}
+    >
+      {tersalin ? 'Tersalin' : 'Salin'}
+    </Tombol>
+  );
+}
+
+// Isi utama saat menunggu dibayar: QR untuk QRIS, nomor VA untuk transfer bank, atau tombol ke halaman gateway.
+function CaraBayar({ hasil, gateway, namaMetode }) {
+  const kanal = hasil.kanal_pembayaran ?? '';
+  const total = gateway?.total_bayar ?? hasil.nominal_bayar;
+  const batas = jam(gateway?.kedaluwarsa);
+
+  if (kanal === 'qris') {
+    return (
+      <div className="text-center">
+        {gateway?.qris_image ? (
+          <img src={gateway.qris_image} alt="Kode QR pembayaran" width="232" height="232" className="mx-auto h-58 w-58 rounded-panel border border-garis bg-white p-2" />
+        ) : (
+          <div className="mx-auto flex h-58 w-58 items-center justify-center rounded-panel border border-garis text-sm text-tinta-lembut">Menyiapkan QR...</div>
+        )}
+        <p className="mt-3 text-sm text-tinta-lembut">Bayar tepat</p>
+        <p className="angka text-2xl font-extrabold">{rupiah(total)}</p>
+        {batas && <p className="mt-1 text-sm text-tinta-lembut">Berlaku sampai {batas}</p>}
+      </div>
+    );
+  }
+
+  if (kanal.startsWith('va_')) {
+    return (
+      <div>
+        <p className="text-sm text-tinta-lembut">Nomor Virtual Account {namaMetode}</p>
+        {gateway?.nomor_va ? (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <p className="angka text-2xl font-extrabold tracking-wide">{gateway.nomor_va}</p>
+            <TombolSalin teks={gateway.nomor_va} />
+          </div>
+        ) : (
+          <p className="mt-1 text-[15px] text-tinta-lembut">Menyiapkan nomor VA...</p>
+        )}
+        <dl className="mt-4 divide-y divide-garis border-y border-garis text-[15px]">
+          <Baris label="Jumlah transfer" tebal>
+            {rupiah(total)}
+          </Baris>
+          {batas && <Baris label="Berlaku sampai">{batas}</Baris>}
+        </dl>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <p className="text-[15px]">
+        {namaMetode ? `Lanjutkan pembayaran di ${namaMetode}.` : 'Pilih metode di halaman Solosmartpay.'}
+      </p>
+      <dl className="mt-4 divide-y divide-garis border-y border-garis text-[15px]">
+        <Baris label="Nominal" tebal>
+          {rupiah(total)}
+        </Baris>
+        {batas && <Baris label="Berlaku sampai">{batas}</Baris>}
+      </dl>
+    </div>
+  );
+}
+
+// Grup metode yang dipilih lewat dropdown di modal. Prefiks dipakai backend untuk membedakan kanal.
+const GRUP = [
+  { id: 'va', kunci: 'bank_va', judul: 'Virtual Account', catatan: 'Transfer dari bank pilihanmu', label: 'Bank' },
+  { id: 'ew', kunci: 'ewallet', judul: 'E-wallet', catatan: 'OVO, ShopeePay, LinkAja', label: 'E-wallet' },
+  { id: 'rt', kunci: 'gerai', judul: 'Gerai', catatan: 'Bayar tunai di kasir', label: 'Gerai' },
+];
+
+// Semua pembayaran lewat payment gateway (Solosmartpay; driver bypass langsung lunas untuk tes).
+// Pembayaran pertama: DP 50% atau lunas. Setelah DP: pelunasan sisa tagihan.
 export default function PembayaranModal({ isOpen, onClose, order, onSelesai }) {
   const pelunasan = (order?.total_dibayar || 0) > 0;
-  const [paymentScheme, setPaymentScheme] = useState(pelunasan ? 'pelunasan' : 'dp');
-  const [channel, setChannel] = useState('qris');
-  const [step, setStep] = useState('select');
+  const [skema, setSkema] = useState(pelunasan ? 'pelunasan' : 'dp');
+  const [kanal, setKanal] = useState('qris');
+  const [metode, setMetode] = useState({});
+  const [kodePilihan, setKodePilihan] = useState({});
+  const [langkah, setLangkah] = useState('pilih');
   const [hasil, setHasil] = useState(null);
-  const [error, setError] = useState('');
-  const [bukti, setBukti] = useState(null);
-  const [infoRekening, setInfoRekening] = useState(null);
+  const [gateway, setGateway] = useState(null);
+  const [galat, setGalat] = useState('');
+  const [konfirmasi, setKonfirmasi] = useState(false);
 
   useEffect(() => {
-    if (isOpen && pelunasan) {
-      api.get('/info-rekening').then(res => setInfoRekening(res.info_rekening || '')).catch(() => setInfoRekening(''));
-    }
-  }, [isOpen, pelunasan]);
+    if (!isOpen) return;
+    api
+      .get('/metode-bayar')
+      .then((res) => setMetode(res))
+      .catch(() => setMetode({}));
+  }, [isOpen]);
+
+  // Selama menunggu, tanya status ke backend tiap 4 detik (backend ikut bertanya ke gateway kalau webhook belum masuk).
+  const idMenunggu = langkah === 'menunggu' ? hasil?.id : null;
+  useEffect(() => {
+    if (!idMenunggu) return;
+    let aktif = true;
+    const cek = async () => {
+      try {
+        const res = await api.get(`/pembayaran/${idMenunggu}`);
+        if (!aktif) return;
+        setHasil(res.data);
+        if (res.gateway) setGateway(res.gateway);
+        if (res.data.status_pembayaran === 'Lunas') setLangkah('selesai');
+        else if (res.data.status_pembayaran === 'Gagal') setLangkah('gagal');
+      } catch {
+        // Gagal sesaat (jaringan) tidak menghentikan pengecekan berikutnya.
+      }
+    };
+    const t = setInterval(cek, 4000);
+    return () => {
+      aktif = false;
+      clearInterval(t);
+    };
+  }, [idMenunggu]);
 
   if (!isOpen || !order) return null;
 
-  const totalPrice = order.total_harga;
-  const dpAmount = Math.round(totalPrice * 0.5);
-  const sisa = order.sisa_tagihan ?? totalPrice;
-  const manual = paymentScheme === 'manual';
-  const amountToPay = paymentScheme === 'dp' ? dpAmount : paymentScheme === 'lunas' ? totalPrice : sisa;
+  const total = order.total_harga;
+  const dp = Math.round(total * 0.5);
+  const sisa = order.sisa_tagihan ?? total;
+  const tagihan = skema === 'dp' ? dp : skema === 'lunas' ? total : sisa;
+  const memproses = langkah === 'proses';
+  const qrisBisa = tagihan <= BATAS_QRIS;
+  const daftar = (grup) => metode[GRUP.find((x) => x.id === grup)?.kunci] ?? [];
+  const kodeAktif = (grup) => kodePilihan[grup] || daftar(grup)[0]?.kode || '';
+  // kanal dari backend berbentuk "va_BR", "ew_OV", "rt_FT".
+  const namaMetode = (kanalPenuh) => {
+    const [grup, kode] = String(kanalPenuh ?? '').split('_');
+    return daftar(grup).find((m) => m.kode === kode)?.nama ?? null;
+  };
 
-  const handleProcessPayment = async () => {
-    setError('');
-    if (manual && !bukti) {
-      setError('Pilih file bukti transfer dulu.');
-      return;
-    }
-    setStep('processing');
+  const grupAda = GRUP.filter((x) => daftar(x.id).length > 0);
+  const pilihan = [
+    qrisBisa && { id: 'qris', judul: 'QRIS', catatan: 'Scan dari aplikasi bank atau e-wallet' },
+    // Grup dengan satu metode saja tidak perlu dropdown; namanya langsung jadi keterangan kartu.
+    ...grupAda.map((x) => (daftar(x.id).length === 1 ? { ...x, catatan: daftar(x.id)[0].nama, label: null } : x)),
+    // Kalau daftar metode gagal dimuat, pelanggan tetap bisa memilih di halaman Solosmartpay.
+    grupAda.length === 0 && { id: 'lainnya', judul: 'Metode lain', catatan: 'Pilih di halaman pembayaran' },
+  ].filter(Boolean);
+  const kanalTerpilih = pilihan.some((p) => p.id === kanal) ? kanal : pilihan[0].id;
+  const pakaiDaftar = GRUP.some((x) => x.id === kanalTerpilih);
+  const kanalDikirim = pakaiDaftar ? `${kanalTerpilih}_${kodeAktif(kanalTerpilih)}` : kanalTerpilih;
+  const labelMetode = pakaiDaftar
+    ? `${kanalTerpilih === 'va' ? 'VA ' : ''}${namaMetode(kanalDikirim) ?? ''}`
+    : pilihan.find((p) => p.id === kanalTerpilih).judul;
+
+  const proses = async () => {
+    setGalat('');
+    setLangkah('proses');
     try {
-      let res;
-      if (manual) {
-        const fd = new FormData();
-        fd.append('bukti_transfer', bukti);
-        res = await api.post(`/pesanan/${order.id}/bukti-pelunasan`, fd);
-      } else {
-        res = await api.post(`/pesanan/${order.id}/bayar`, { skema: paymentScheme, kanal: channel });
-      }
+      const res = await api.post(`/pesanan/${order.id}/bayar`, { skema, kanal: kanalDikirim });
       setHasil(res.data);
-      setStep('success');
+      setGateway(res.gateway ?? null);
+      setLangkah(res.data.status_pembayaran === 'Lunas' ? 'selesai' : 'menunggu');
     } catch (err) {
-      setError(err.message);
-      setStep('select');
+      setGalat(err.message);
+      setLangkah('pilih');
+      setKonfirmasi(false);
     }
   };
 
-  const handleFinish = () => {
-    onSelesai();
+  const tutup = () => {
+    if (memproses) return;
+    if (langkah !== 'pilih') onSelesai();
     onClose();
   };
 
-  const kartuSkema = (nilai, judul, nominal, catatan) => (
-    <button
-      type="button"
-      onClick={() => setPaymentScheme(nilai)}
-      className={`p-3.5 rounded-2xl border-2 text-left transition-all ${paymentScheme === nilai ? 'border-purple-600 bg-purple-50/50 shadow-sm' : 'border-gray-200 hover:border-gray-300'}`}
-    >
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-bold text-gray-900">{judul}</span>
-        <span className="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-purple-600">
-          {paymentScheme === nilai && <div className="w-1.5 h-1.5 bg-purple-600 rounded-full" />}
-        </span>
-      </div>
-      <span className="text-sm font-extrabold text-purple-700 block">{nominal}</span>
-      <span className="text-[10px] text-gray-500 block mt-0.5">{catatan}</span>
-    </button>
-  );
+  if (langkah === 'menunggu' && hasil) {
+    const keGateway = !(hasil.kanal_pembayaran === 'qris' || hasil.kanal_pembayaran?.startsWith('va_'));
+    const nama = namaMetode(hasil.kanal_pembayaran);
+    const urlTujuan = gateway?.url_metode ?? hasil.url_bayar;
+    return (
+      <Dialog
+        terbuka
+        onTutup={tutup}
+        judul="Selesaikan pembayaran"
+        keterangan={`${order.kode_pesanan} · ${labelSkema[hasil.skema_pembayaran]}`}
+        aksi={
+          <>
+            <Tombol varian="kedua" onClick={tutup}>
+              Nanti saja
+            </Tombol>
+            {keGateway && urlTujuan && (
+              <a href={urlTujuan} target="_blank" rel="noreferrer" className={kelasTombol()}>
+                {nama ? `Bayar lewat ${nama}` : 'Buka halaman pembayaran'}
+              </a>
+            )}
+          </>
+        }
+      >
+        <CaraBayar hasil={hasil} gateway={gateway} namaMetode={nama} />
+        <p role="status" className="mt-4 flex items-center gap-2 text-sm text-tinta-lembut">
+          <span aria-hidden="true" className="h-4 w-4 shrink-0 rounded-full border-2 border-garis border-t-tinta animate-spin" />
+          Menunggu pembayaran masuk...
+        </p>
+        {!keGateway && hasil.url_bayar && (
+          <a href={hasil.url_bayar} target="_blank" rel="noreferrer" className={kelasTombol({ varian: 'teks', className: '-ml-2 mt-1' })}>
+            Buka di halaman Solosmartpay
+          </a>
+        )}
+      </Dialog>
+    );
+  }
 
-  const kanal = [
-    { id: 'qris', judul: 'QRIS (Semua Bank & E-Wallet)', ket: 'BCA, Mandiri, GoPay, OVO, ShopeePay, Dana', ikon: <QrCode className="w-5 h-5 text-purple-600" /> },
-    { id: 'va_bca', judul: 'BCA Virtual Account', ikon: <span className="text-xs font-extrabold text-blue-800 bg-blue-50 px-2 py-0.5 rounded">BCA</span> },
-    { id: 'va_mandiri', judul: 'Mandiri Virtual Account', ikon: <span className="text-xs font-extrabold text-yellow-800 bg-yellow-50 px-2 py-0.5 rounded">MANDIRI</span> },
-  ];
+  if (langkah === 'gagal') {
+    return (
+      <Dialog
+        terbuka
+        onTutup={tutup}
+        judul="Pembayaran tidak selesai"
+        keterangan="Invoice kedaluwarsa atau dibatalkan. Belum ada uang yang terpotong."
+        aksi={
+          <>
+            <Tombol varian="kedua" onClick={tutup}>
+              Tutup
+            </Tombol>
+            <Tombol
+              onClick={() => {
+                setHasil(null);
+                setGateway(null);
+                setKonfirmasi(false);
+                setLangkah('pilih');
+              }}
+            >
+              Buat pembayaran baru
+            </Tombol>
+          </>
+        }
+      />
+    );
+  }
+
+  if (langkah === 'selesai' && hasil) {
+    return (
+      <Dialog terbuka onTutup={tutup} judul="Pembayaran berhasil" keterangan="Pesananmu masuk antrean produksi." aksi={<Tombol onClick={tutup}>Selesai</Tombol>}>
+        <dl className="divide-y divide-garis border-y border-garis text-[15px]">
+          <Baris label="Pesanan">{order.kode_pesanan}</Baris>
+          <Baris label="Skema">{labelSkema[hasil.skema_pembayaran]}</Baris>
+          <Baris label="Nominal">{rupiah(hasil.nominal_bayar)}</Baris>
+          {hasil.sisa_tagihan > 0 && <Baris label="Sisa tagihan">{rupiah(hasil.sisa_tagihan)}</Baris>}
+        </dl>
+        <p className="mt-4 text-sm text-tinta-lembut">Rinciannya juga dikirim ke WhatsApp {order.nomor_whatsapp}.</p>
+      </Dialog>
+    );
+  }
+
+  // Sebelum uang berpindah, tampilkan ringkasan dulu untuk dikonfirmasi.
+  if (konfirmasi) {
+    return (
+      <Dialog
+        terbuka
+        onTutup={() => !memproses && setKonfirmasi(false)}
+        judul={`Bayar ${rupiah(tagihan)}?`}
+        keterangan="Periksa lagi sebelum membayar."
+        aksi={
+          <>
+            <Tombol varian="kedua" onClick={() => setKonfirmasi(false)} disabled={memproses}>
+              Kembali
+            </Tombol>
+            <Tombol onClick={proses} memuat={memproses} teksMemuat="Memproses...">
+              Ya, bayar
+            </Tombol>
+          </>
+        }
+      >
+        <dl className="divide-y divide-garis border-y border-garis text-[15px]">
+          <Baris label="Pesanan">{order.kode_pesanan}</Baris>
+          <Baris label="Skema">{labelSkema[skema]}</Baris>
+          <Baris label="Metode">{labelMetode}</Baris>
+          <Baris label="Nominal" tebal>
+            {rupiah(tagihan)}
+          </Baris>
+          {skema === 'dp' && <Baris label="Sisa nanti">{rupiah(total - dp)}</Baris>}
+        </dl>
+        {galat && (
+          <Pesan nada="bahaya" className="mt-3">
+            {galat}
+          </Pesan>
+        )}
+      </Dialog>
+    );
+  }
 
   return (
-    <div className="fixed inset-0 z-[250] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200 border border-gray-100" role="dialog" aria-modal="true" aria-labelledby="judul-pembayaran">
-
-        <div className="px-6 py-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white flex items-center justify-between">
-          <div>
-            <span id="judul-pembayaran" className="font-extrabold text-base tracking-tight">{pelunasan ? 'Pelunasan Pesanan' : 'Pembayaran Pesanan'}</span>
-            <p className="text-[11px] text-white/80">PAS Production</p>
-          </div>
-          {step !== 'success' && (
-            <button onClick={onClose} aria-label="Tutup" className="p-1.5 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors">
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-
-        {step === 'select' && (
-          <div className="p-6 overflow-y-auto space-y-5">
-            <div className="flex justify-between items-center bg-gray-50 p-3 rounded-2xl border border-gray-100 text-xs">
-              <div>
-                <span className="text-gray-400 block text-[10px]">ID Pesanan</span>
-                <span className="font-mono font-bold text-gray-800">{order.kode_pesanan}</span>
-              </div>
-              <div className="text-right">
-                <span className="text-gray-400 block text-[10px]">Total Pesanan</span>
-                <span className="font-mono font-bold text-gray-800">{rupiah(totalPrice)}</span>
-              </div>
+    <Dialog
+      terbuka
+      onTutup={tutup}
+      judul={pelunasan ? 'Lunasi pesanan' : 'Bayar pesanan'}
+      keterangan={`${order.kode_pesanan} · total ${rupiah(total)}`}
+      aksi={
+        <>
+          <Tombol varian="kedua" onClick={tutup}>
+            Batal
+          </Tombol>
+          <Tombol
+            onClick={() => {
+              setGalat('');
+              setKonfirmasi(true);
+            }}
+          >
+            Bayar {rupiah(tagihan)}
+          </Tombol>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {pelunasan ? (
+          <dl className="divide-y divide-garis border-y border-garis text-[15px]">
+            <Baris label="Sudah dibayar">{rupiah(order.total_dibayar)}</Baris>
+            <Baris label="Sisa tagihan" tebal>
+              {rupiah(sisa)}
+            </Baris>
+          </dl>
+        ) : (
+          <fieldset>
+            <legend className="mb-2 font-semibold">Skema</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <PilihanRadio name="skema" value="dp" terpilih={skema === 'dp'} onPilih={setSkema} judul="DP 50%" nilai={rupiah(dp)} catatan={`Sisa ${rupiah(total - dp)} nanti`} />
+              <PilihanRadio name="skema" value="lunas" terpilih={skema === 'lunas'} onPilih={setSkema} judul="Lunas" nilai={rupiah(total)} />
             </div>
+          </fieldset>
+        )}
 
-            <div>
-              <label className="text-xs font-bold text-gray-800 block mb-2">1. Pilih Skema Pembayaran:</label>
-              <div className="grid grid-cols-2 gap-3">
-                {pelunasan ? (
-                  <>
-                    {kartuSkema('pelunasan', 'Bayar Online', rupiah(sisa), 'QRIS atau virtual account')}
-                    {kartuSkema('manual', 'Transfer Manual', rupiah(sisa), 'Unggah bukti, dicek admin')}
-                  </>
-                ) : (
-                  <>
-                    {kartuSkema('dp', 'Uang Muka (DP 50%)', rupiah(dpAmount), `Sisa ${rupiah(totalPrice - dpAmount)} saat selesai`)}
-                    {kartuSkema('lunas', 'Pembayaran Lunas', rupiah(totalPrice), 'Tanpa tagihan sisa')}
-                  </>
+        <fieldset>
+          <legend className="mb-2 font-semibold">Metode</legend>
+          <div className="space-y-2">
+            {pilihan.map((k) => (
+              <div key={k.id}>
+                <PilihanRadio name="kanal" value={k.id} terpilih={kanalTerpilih === k.id} onPilih={setKanal} judul={k.judul} catatan={k.catatan} />
+                {k.label && kanalTerpilih === k.id && (
+                  <Pilihan
+                    label={k.label}
+                    value={kodeAktif(k.id)}
+                    onChange={(e) => setKodePilihan((p) => ({ ...p, [k.id]: e.target.value }))}
+                    className="mb-1 mt-2 pl-9"
+                  >
+                    {daftar(k.id).map((m) => (
+                      <option key={m.kode} value={m.kode}>
+                        {m.nama}
+                      </option>
+                    ))}
+                  </Pilihan>
                 )}
               </div>
-            </div>
-
-            {manual ? (
-              <div className="space-y-3">
-                <label className="text-xs font-bold text-gray-800 block">2. Transfer ke rekening berikut, lalu unggah buktinya:</label>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs text-gray-700 whitespace-pre-line">
-                  {infoRekening === null ? 'Memuat info rekening...' : infoRekening || 'Admin belum mengisi info rekening. Tanyakan lewat WhatsApp sebelum transfer.'}
-                </div>
-                <label className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 cursor-pointer hover:bg-gray-50">
-                  <Upload className="w-5 h-5 text-purple-600 shrink-0" />
-                  <span className="text-xs font-bold text-gray-800 truncate">{bukti ? bukti.name : 'Pilih file bukti transfer (JPG, PNG, WEBP, PDF, maks 5 MB)'}</span>
-                  <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="sr-only" onChange={(e) => setBukti(e.target.files?.[0] || null)} />
-                </label>
-              </div>
-            ) : (
-              <div>
-                <label className="text-xs font-bold text-gray-800 block mb-2">2. Pilih Metode Pembayaran:</label>
-                <div className="space-y-2">
-                  {kanal.map(k => (
-                    <label key={k.id} className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${channel === k.id ? 'border-purple-600 bg-purple-50/30' : 'border-gray-200 hover:bg-gray-50'}`}>
-                      <div className="flex items-center gap-3">
-                        <input type="radio" name="kanal" checked={channel === k.id} onChange={() => setChannel(k.id)} className="accent-purple-600" />
-                        <div>
-                          <span className="text-xs font-bold text-gray-800 block">{k.judul}</span>
-                          {k.ket && <span className="text-[10px] text-gray-400">{k.ket}</span>}
-                        </div>
-                      </div>
-                      {k.ikon}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="p-4 bg-gradient-to-r from-gray-900 to-indigo-950 text-white rounded-2xl flex justify-between items-center shadow-lg">
-              <div>
-                <span className="text-[11px] text-gray-300 block">Total Tagihan Saat Ini:</span>
-                <span className="text-xs font-semibold text-purple-300">{manual ? 'Transfer manual' : labelSkema[paymentScheme]}</span>
-              </div>
-              <span className="text-2xl font-black text-white">{rupiah(amountToPay)}</span>
-            </div>
-
-            {error && <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 p-3 rounded-xl" role="alert">{error}</p>}
-
-            <button
-              type="button"
-              onClick={handleProcessPayment}
-              className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold rounded-2xl text-sm shadow-xl shadow-purple-600/30 flex items-center justify-center gap-2 transition-all"
-            >
-              {manual ? 'Kirim Bukti Transfer' : 'Bayar Sekarang'} <ArrowRight className="w-4 h-4" />
-            </button>
+            ))}
+            {!qrisBisa && <p className="text-sm text-tinta-lembut">QRIS hanya sampai Rp 9.999.000.</p>}
           </div>
-        )}
+        </fieldset>
 
-        {step === 'processing' && (
-          <div className="p-10 flex flex-col items-center justify-center space-y-4 text-center">
-            <div className="w-14 h-14 border-4 border-purple-600 border-t-transparent rounded-full animate-spin"></div>
-            <h4 className="text-base font-bold text-gray-900">{manual ? 'Mengunggah bukti transfer...' : `Memproses pembayaran ${rupiah(amountToPay)}...`}</h4>
-          </div>
-        )}
-
-        {step === 'success' && hasil && (
-          <div className="p-6 overflow-y-auto space-y-5 animate-in fade-in duration-300">
-            <div className="text-center space-y-2">
-              <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-md">
-                <CheckCircle className="w-8 h-8" />
-              </div>
-              <h4 className="text-xl font-extrabold text-gray-900">
-                {hasil.status_pembayaran === 'Lunas' ? 'Pembayaran Berhasil' : 'Bukti Transfer Terkirim'}
-              </h4>
-              <p className="text-xs text-gray-500">
-                {hasil.status_pembayaran === 'Lunas' ? 'Pesanan kamu masuk antrean produksi.' : 'Admin akan mengecek bukti transfer kamu.'}
-              </p>
-            </div>
-
-            <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 text-xs space-y-2">
-              <div className="flex justify-between border-b pb-2">
-                <span className="text-gray-500">ID Pesanan:</span>
-                <span className="font-mono font-bold text-gray-900">{order.kode_pesanan}</span>
-              </div>
-              <div className="flex justify-between border-b pb-2">
-                <span className="text-gray-500">Skema:</span>
-                <span className="font-bold text-purple-700">{labelSkema[hasil.skema_pembayaran]}</span>
-              </div>
-              <div className="flex justify-between border-b pb-2">
-                <span className="text-gray-500">Nominal:</span>
-                <span className="font-extrabold text-emerald-600 text-sm">{rupiah(hasil.nominal_bayar)}</span>
-              </div>
-              {hasil.sisa_tagihan > 0 && (
-                <div className="flex justify-between pt-1">
-                  <span className="text-orange-600 font-bold">Sisa Pembayaran (Pelunasan):</span>
-                  <span className="font-bold text-orange-600">{rupiah(hasil.sisa_tagihan)}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex gap-2 text-[11px] text-emerald-800 leading-relaxed">
-              <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Rincian pembayaran dikirim ke WhatsApp {order.nomor_whatsapp} selama notifikasi WhatsApp toko aktif.</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="w-full py-3.5 bg-gray-900 hover:bg-black text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-xl transition-all"
-            >
-              Tutup
-            </button>
-          </div>
-        )}
+        {galat && <Pesan nada="bahaya">{galat}</Pesan>}
       </div>
-    </div>
+    </Dialog>
   );
 }

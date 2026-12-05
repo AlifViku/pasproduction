@@ -19,7 +19,7 @@ class SkemaDatabaseTest extends TestCase
     private function buatPesananLengkap(): Pesanan
     {
         $pelanggan = User::factory()->create();
-        $produk = Produk::create(['nama_produk' => 'Kaos Oblong Lengan Pendek', 'tipe_lengan' => 'short']);
+        $produk = Produk::create(['nama_produk' => 'Kaos Lengan Pendek', 'tipe_lengan' => 'short']);
         $desain = Desain3D::create([
             'pelanggan_id' => $pelanggan->id,
             'warna_dasar' => '#ffffff',
@@ -64,7 +64,7 @@ class SkemaDatabaseTest extends TestCase
         $data = ['pelanggan_id' => $pesanan->pelanggan_id, 'payment_gateway' => 'bypass'];
 
         $pesanan->pembayaran()->create($data + ['skema_pembayaran' => 'dp', 'nominal_bayar' => 420000, 'sisa_tagihan' => 420000, 'status_pembayaran' => 'Lunas']);
-        $pesanan->pembayaran()->create($data + ['skema_pembayaran' => 'pelunasan', 'nominal_bayar' => 420000, 'status_pembayaran' => 'Menunggu Verifikasi']);
+        $pesanan->pembayaran()->create($data + ['skema_pembayaran' => 'pelunasan', 'nominal_bayar' => 420000, 'status_pembayaran' => 'Menunggu Pembayaran']);
 
         $this->assertSame(420000.0, $pesanan->totalDibayar());
     }

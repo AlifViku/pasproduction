@@ -1,335 +1,181 @@
 import { useState, useEffect } from 'react';
-import { Palette, Sparkles, RefreshCw, Layers, Check, Sliders, ChevronDown, ChevronUp, SunMoon } from 'lucide-react';
 import { extractImagePalette, replaceColorInImage, addContourOutline, invertDarkAndLight } from '../../utils/imageUtils';
+import { Tombol, Pesan } from '../dasar';
 
-export default function DesignColorCustomizer({
-  currentImage,
-  originalImage,
-  onUpdateImage,
-  shirtColor = '#111827'
-}) {
-  const [isOpen, setIsOpen] = useState(true);
-  const [palette, setPalette] = useState([]);
-  const [selectedColor, setSelectedColor] = useState(null);
-  const [replacementColor, setReplacementColor] = useState('#ffffff');
-  const [isProcessing, setIsProcessing] = useState(false);
+const WARNA_CEPAT = ['#ffffff', '#111111', '#facc15', '#ef4444', '#38bdf8', '#22c55e', '#a855f7', '#fb923c'];
 
-  // Contour Outline State
-  const [enableOutline, setEnableOutline] = useState(false);
-  const [outlineColor, setOutlineColor] = useState('#ffffff');
-  const [outlineThickness, setOutlineThickness] = useState(4);
+function KotakWarna({ warna, terpilih, onPilih, label }) {
+  return (
+    <button
+      type="button"
+      onClick={onPilih}
+      aria-label={label}
+      aria-pressed={terpilih}
+      title={label}
+      className={`h-8 w-8 rounded-tombol border ${terpilih ? 'border-tinta ring-2 ring-tinta ring-offset-2' : 'border-garis-kuat/50'}`}
+      style={{ backgroundColor: warna }}
+    />
+  );
+}
 
-  // Quick preset replacement colors
-  const quickColors = [
-    '#ffffff', '#000000', '#facc15', '#ef4444', 
-    '#38bdf8', '#22c55e', '#a855f7', '#fb923c'
-  ];
+// Ubah warna di dalam gambar, tambah garis tepi, atau balik gelap-terang.
+// Selalu bekerja dari currentImage; originalImage dipakai untuk kembali ke awal.
+export default function DesignColorCustomizer({ currentImage, originalImage, onUpdateImage }) {
+  const [palet, setPalet] = useState([]);
+  const [warnaDipilih, setWarnaDipilih] = useState(null);
+  const [warnaPengganti, setWarnaPengganti] = useState('#ffffff');
+  const [memproses, setMemproses] = useState(false);
+  const [garisTepi, setGarisTepi] = useState(false);
+  const [warnaTepi, setWarnaTepi] = useState('#ffffff');
+  const [tebalTepi, setTebalTepi] = useState(4);
+  const [galat, setGalat] = useState('');
 
-  // Extract palette whenever currentImage changes; always reset selectedColor
   useEffect(() => {
-    if (!currentImage) {
-      setPalette([]);
-      setSelectedColor(null);
-      return;
-    }
-    let isCancelled = false;
-
+    if (!currentImage) return;
+    let batal = false;
     extractImagePalette(currentImage)
-      .then((colors) => {
-        if (!isCancelled) {
-          setPalette(colors);
-          // Always pick the first (most dominant) color after a fresh extract
-          setSelectedColor(colors.length > 0 ? colors[0] : null);
-        }
+      .then((warna) => {
+        if (batal) return;
+        setPalet(warna);
+        setWarnaDipilih(warna[0] ?? null);
       })
-      .catch((err) => console.error('Failed to extract palette:', err));
-
+      .catch(() => {});
     return () => {
-      isCancelled = true;
+      batal = true;
     };
   }, [currentImage]);
 
-  // Handle color replacement
-  const handleApplyColorSwap = async () => {
-    if (!selectedColor || !currentImage) return;
-    setIsProcessing(true);
+  const jalankan = async (proses) => {
+    setMemproses(true);
+    setGalat('');
     try {
-      const updated = await replaceColorInImage(
-        currentImage,
-        selectedColor.rgb,
-        replacementColor,
-        45
-      );
-      onUpdateImage(updated);
+      onUpdateImage(await proses());
     } catch (err) {
-      console.error('Color swap error:', err);
-      // Show user-visible error (alert as fallback)
-      alert(`Gagal mengubah warna: ${err?.message || 'Coba upload ulang gambar.'}`);
+      setGalat(`Gagal mengubah gambar: ${err?.message || 'coba unggah ulang.'}`);
     } finally {
-      setIsProcessing(false);
+      setMemproses(false);
     }
   };
 
-  // Handle contour outline toggle / change
-  const handleToggleOutline = async (checked, color = outlineColor, thickness = outlineThickness) => {
-    setEnableOutline(checked);
-    if (!currentImage) return;
+  const gantiWarna = () => warnaDipilih && jalankan(() => replaceColorInImage(currentImage, warnaDipilih.rgb, warnaPengganti, 45));
 
-    setIsProcessing(true);
-    try {
-      if (checked) {
-        const outlined = await addContourOutline(currentImage, {
-          strokeColor: color,
-          thickness
-        });
-        onUpdateImage(outlined);
-      } else if (originalImage) {
-        onUpdateImage(originalImage);
-      }
-    } catch (err) {
-      console.error('Outline error:', err);
-    } finally {
-      setIsProcessing(false);
-    }
+  const aturTepi = (aktif, warna = warnaTepi, tebal = tebalTepi) => {
+    setGarisTepi(aktif);
+    if (aktif) jalankan(() => addContourOutline(currentImage, { strokeColor: warna, thickness: tebal }));
+    else if (originalImage) onUpdateImage(originalImage);
   };
 
-  // Quick Invert
-  const handleQuickInvert = async () => {
-    if (!currentImage) return;
-    setIsProcessing(true);
-    try {
-      const inverted = await invertDarkAndLight(currentImage);
-      onUpdateImage(inverted);
-    } catch (err) {
-      console.error('Invert error:', err);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  // Reset to original
-  const handleReset = () => {
-    if (originalImage) {
-      setEnableOutline(false);
-      onUpdateImage(originalImage);
-    }
+  const kembalikan = () => {
+    setGarisTepi(false);
+    if (originalImage) onUpdateImage(originalImage);
   };
 
   if (!currentImage) return null;
 
   return (
-    <div className="bg-gradient-to-br from-purple-50/90 via-indigo-50/50 to-white rounded-2xl border border-purple-200/80 p-3.5 space-y-3 shadow-xs">
-      
-      {/* Header Accordion */}
-      <div 
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-between cursor-pointer select-none"
-      >
-        <div className="flex items-center gap-1.5">
-          <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-xs">
-            <Palette className="w-3.5 h-3.5" />
-          </div>
+    <details className="group rounded-panel border border-garis">
+      <summary className="flex min-h-11 items-center justify-between px-3.5 text-[15px] font-semibold marker:content-none">
+        Ubah warna gambar
+        <span aria-hidden="true" className="text-tinta-lembut transition-transform group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+
+      <div className="space-y-5 border-t border-garis p-3.5">
+        {palet.length > 0 && (
           <div>
-            <h4 className="font-extrabold text-xs text-gray-900 flex items-center gap-1.5">
-              Kustomisasi Warna Desain
-              <span className="text-[9px] bg-purple-100 text-purple-700 px-1.5 py-0.2 rounded-full font-bold">Anti Tenggelam</span>
-            </h4>
-          </div>
-        </div>
-        <button type="button" className="text-gray-400 hover:text-gray-600">
-          {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
-      </div>
-
-      {isOpen && (
-        <div className="space-y-3 pt-1 text-xs">
-          
-          {/* Section 1: Detected Palette Color Swapper */}
-          <div className="bg-white/80 rounded-xl p-2.5 border border-purple-100 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-700 flex items-center gap-1">
-                <Sliders className="w-3 h-3 text-purple-600" />
-                Pilih Bagian Warna untuk Diganti:
-              </span>
-              <span className="text-[9px] text-gray-400">Klik warna</span>
+            <p className="mb-2 text-sm font-semibold">Warna di gambar</p>
+            <div className="flex flex-wrap gap-2">
+              {palet.map((w) => (
+                <KotakWarna
+                  key={w.hex}
+                  warna={w.hex}
+                  label={`${w.name} ${w.hex}`}
+                  terpilih={warnaDipilih?.hex === w.hex}
+                  onPilih={() => {
+                    setWarnaDipilih(w);
+                    setWarnaPengganti(w.hex);
+                  }}
+                />
+              ))}
             </div>
-
-            {/* Color Swatch Circles */}
-            <div className="flex flex-wrap gap-1.5 items-center">
-              {palette.map((item, idx) => {
-                const isSelected = selectedColor?.hex === item.hex;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setSelectedColor(item);
-                      setReplacementColor(item.hex);
-                    }}
-                    title={`${item.name} (${item.hex})`}
-                    className={`relative w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 shadow-xs flex items-center justify-center ${
-                      isSelected ? 'ring-2 ring-purple-600 scale-110 border-white' : 'border-gray-200'
-                    }`}
-                    style={{ backgroundColor: item.hex }}
-                  >
-                    {isSelected && (
-                      <Check className={`w-3.5 h-3.5 ${item.rgb[0] + item.rgb[1] + item.rgb[2] > 380 ? 'text-gray-900' : 'text-white'}`} />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Selected Color Replacement Controls */}
-            {selectedColor && (
-              <div className="pt-2 border-t border-gray-100 space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-gray-600">
-                    Ubah <strong>{selectedColor.name}</strong> menjadi:
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <span 
-                      className="w-4 h-4 rounded-full border border-gray-300 shadow-xs" 
-                      style={{ backgroundColor: replacementColor }} 
-                    />
-                    <span className="font-mono font-bold text-gray-800 text-[10px]">{replacementColor}</span>
-                  </div>
-                </div>
-
-                {/* Quick replacement color pills */}
-                <div className="flex items-center gap-1.5">
-                  {quickColors.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setReplacementColor(c)}
-                      className={`w-5 h-5 rounded-md border shadow-2xs transition-transform hover:scale-110 ${
-                        replacementColor === c ? 'ring-2 ring-purple-500 scale-105 border-white' : 'border-gray-200'
-                      }`}
-                      style={{ backgroundColor: c }}
-                    />
+            {warnaDipilih && (
+              <>
+                <p className="mb-2 mt-4 text-sm font-semibold">Ganti jadi</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {WARNA_CEPAT.map((w) => (
+                    <KotakWarna key={w} warna={w} label={w} terpilih={warnaPengganti === w} onPilih={() => setWarnaPengganti(w)} />
                   ))}
                   <input
                     type="color"
-                    value={replacementColor}
-                    onChange={(e) => setReplacementColor(e.target.value)}
-                    className="w-5 h-5 rounded cursor-pointer border-none p-0 bg-transparent"
-                    title="Pilih warna custom"
+                    value={warnaPengganti}
+                    onChange={(e) => setWarnaPengganti(e.target.value)}
+                    aria-label="Warna lain"
+                    className="h-8 w-8 cursor-pointer rounded-tombol border border-garis-kuat/50 bg-transparent p-0"
                   />
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleApplyColorSwap}
-                  disabled={isProcessing}
-                  className="w-full py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg text-[11px] shadow-xs flex items-center justify-center gap-1 transition-all disabled:opacity-50"
-                >
-                  {isProcessing ? 'Mengubah warna...' : `Ganti Warna ${selectedColor.name}`}
-                </button>
-              </div>
+                <Tombol varian="kedua" className="mt-3" onClick={gantiWarna} memuat={memproses} teksMemuat="Mengubah...">
+                  Ganti warna
+                </Tombol>
+              </>
             )}
           </div>
+        )}
 
-          {/* Section 2: Contour Outline (Underbase Stroke) */}
-          <div className="bg-white/80 rounded-xl p-2.5 border border-purple-100 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-gray-800 flex items-center gap-1.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={enableOutline}
-                  onChange={(e) => handleToggleOutline(e.target.checked)}
-                  className="w-3.5 h-3.5 accent-purple-600 rounded cursor-pointer"
-                />
-                <Layers className="w-3 h-3 text-indigo-600" />
-                Garis Tepi Kontras (Auto-Outline)
-              </label>
-              <span className="text-[9px] bg-indigo-50 text-indigo-700 font-bold px-1.5 py-0.5 rounded">
-                Sablon DTF
-              </span>
-            </div>
-
-            <p className="text-[10px] text-gray-500 leading-tight">
-              Memberi garis keliling agar tulisan/gambar gelap tidak tenggelam di kaos hitam, atau sebaliknya.
-            </p>
-
-            {enableOutline && (
-              <div className="pt-1.5 space-y-2 border-t border-gray-100 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-gray-600">Warna Garis Tepi:</span>
-                  <div className="flex items-center gap-1">
-                    {['#ffffff', '#000000', '#facc15', '#38bdf8'].map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => {
-                          setOutlineColor(c);
-                          handleToggleOutline(true, c, outlineThickness);
-                        }}
-                        className={`w-4 h-4 rounded-full border ${
-                          outlineColor === c ? 'ring-2 ring-purple-600 scale-110' : 'border-gray-300'
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={outlineColor}
-                      onChange={(e) => {
-                        setOutlineColor(e.target.value);
-                        handleToggleOutline(true, e.target.value, outlineThickness);
-                      }}
-                      className="w-4 h-4 rounded cursor-pointer border-none p-0 bg-transparent"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[10px] text-gray-600 mb-0.5">
-                    <span>Ketebalan Garis:</span>
-                    <span className="font-bold text-purple-700">{outlineThickness}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="2"
-                    max="8"
-                    step="1"
-                    value={outlineThickness}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value);
-                      setOutlineThickness(val);
-                      handleToggleOutline(true, outlineColor, val);
+        <div>
+          <label className="flex min-h-11 items-center gap-2 text-[15px] font-semibold">
+            <input type="checkbox" checked={garisTepi} onChange={(e) => aturTepi(e.target.checked)} className="h-4 w-4 accent-brand-tua" />
+            Garis tepi
+          </label>
+          <p className="text-sm text-tinta-lembut">Supaya gambar gelap tetap kelihatan di kaos gelap.</p>
+          {garisTepi && (
+            <div className="mt-3 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {['#ffffff', '#111111', '#facc15', '#38bdf8'].map((w) => (
+                  <KotakWarna
+                    key={w}
+                    warna={w}
+                    label={`Tepi ${w}`}
+                    terpilih={warnaTepi === w}
+                    onPilih={() => {
+                      setWarnaTepi(w);
+                      aturTepi(true, w, tebalTepi);
                     }}
-                    className="w-full accent-purple-600 h-1.5 cursor-pointer"
                   />
-                </div>
+                ))}
               </div>
-            )}
-          </div>
-
-          {/* Section 3: Quick Action Buttons */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleQuickInvert}
-              disabled={isProcessing}
-              title="Balik elemen hitam menjadi putih, atau elemen putih menjadi hitam"
-              className="py-1.5 px-2 bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 font-bold rounded-lg text-[10px] flex items-center justify-center gap-1 transition-colors"
-            >
-              <SunMoon className="w-3 h-3 text-amber-500" /> Invert Gelap ⇄ Terang
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={isProcessing}
-              className="py-1.5 px-2 bg-white hover:bg-gray-50 border border-gray-200 text-gray-500 hover:text-gray-700 font-semibold rounded-lg text-[10px] flex items-center justify-center gap-1 transition-colors"
-            >
-              <RefreshCw className="w-3 h-3 text-gray-400" /> Reset Warna Asli
-            </button>
-          </div>
-
+              <label className="block text-sm">
+                <span className="flex justify-between">
+                  Tebal <span className="angka font-semibold">{tebalTepi}px</span>
+                </span>
+                <input
+                  type="range"
+                  min="2"
+                  max="8"
+                  value={tebalTepi}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    setTebalTepi(v);
+                    aturTepi(true, warnaTepi, v);
+                  }}
+                  className="mt-1 w-full accent-brand-tua"
+                />
+              </label>
+            </div>
+          )}
         </div>
-      )}
 
-    </div>
+        <div className="flex flex-wrap gap-2">
+          <Tombol varian="kedua" onClick={() => jalankan(() => invertDarkAndLight(currentImage))} disabled={memproses}>
+            Balik gelap-terang
+          </Tombol>
+          <Tombol varian="teks" onClick={kembalikan} disabled={memproses}>
+            Kembalikan asli
+          </Tombol>
+        </div>
+
+        {galat && <Pesan nada="bahaya">{galat}</Pesan>}
+      </div>
+    </details>
   );
 }

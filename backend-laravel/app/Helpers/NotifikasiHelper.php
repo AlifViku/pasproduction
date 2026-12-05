@@ -83,43 +83,6 @@ class NotifikasiHelper
         $this->kePelanggan($pesanan, implode("\n", $baris));
     }
 
-    public function buktiPelunasanMasuk(Pembayaran $pembayaran): void
-    {
-        $pesanan = $pembayaran->pesanan->loadMissing('pelanggan');
-
-        if (! PengaturanSistem::aktif()->notifikasiAktif('admin_bukti_pelunasan')) {
-            return;
-        }
-
-        $this->keAdmin($pesanan, implode("\n", [
-            "Bukti pelunasan masuk untuk {$pesanan->kode_pesanan}",
-            "Pelanggan: {$pesanan->pelanggan->nama}",
-            "Nominal: {$this->rupiah($pembayaran->nominal_bayar)}",
-            'Cek di menu Verifikasi Pembayaran.',
-        ]));
-    }
-
-    public function hasilVerifikasi(Pembayaran $pembayaran): void
-    {
-        $pesanan = $pembayaran->pesanan->loadMissing('pelanggan');
-
-        if (! PengaturanSistem::aktif()->notifikasiAktif('pelanggan_pembayaran')) {
-            return;
-        }
-
-        $baris = ["Halo Kak {$pesanan->pelanggan->nama},", ''];
-        $baris[] = $pembayaran->status_pembayaran === 'Lunas'
-            ? "Bukti pelunasan untuk pesanan {$pesanan->kode_pesanan} sudah kami cek dan diterima. Pesanan sudah lunas."
-            : "Bukti pelunasan untuk pesanan {$pesanan->kode_pesanan} belum bisa kami terima. Silakan unggah ulang lewat menu Riwayat Pesanan.";
-
-        if ($pembayaran->catatan_verifikasi) {
-            $baris[] = '';
-            $baris[] = "Catatan admin: {$pembayaran->catatan_verifikasi}";
-        }
-
-        $this->kePelanggan($pesanan, implode("\n", $baris));
-    }
-
     public function kirimUpdateStatus(Pesanan $pesanan): void
     {
         $pesanan->loadMissing('pelanggan');
@@ -133,6 +96,23 @@ class NotifikasiHelper
         $this->kePelanggan($pesanan, "Halo Kak {$pesanan->pelanggan->nama},\n\nUpdate pesanan {$pesanan->kode_pesanan}: {$isi}");
     }
 
+    public function kirimResi(Pesanan $pesanan): void
+    {
+        $pesanan->loadMissing('pelanggan');
+
+        if (! PengaturanSistem::aktif()->notifikasiAktif('pelanggan_status')) {
+            return;
+        }
+
+        $this->kePelanggan($pesanan, implode("
+", [
+            "Halo Kak {$pesanan->pelanggan->nama},",
+            '',
+            "Pesanan {$pesanan->kode_pesanan} sudah dikirim lewat {$pesanan->kurir}.",
+            "Nomor resi: {$pesanan->nomor_resi}",
+        ]));
+    }
+
     public function kirimPengingatPelunasan(Pesanan $pesanan): void
     {
         $pesanan->loadMissing('pelanggan');
@@ -141,7 +121,7 @@ class NotifikasiHelper
         $this->kePelanggan($pesanan, implode("\n", [
             "Halo Kak {$pesanan->pelanggan->nama},",
             '',
-            "Pesanan {$pesanan->kode_pesanan} sudah masuk tahap akhir. Sisa tagihan {$this->rupiah($sisa)} bisa dilunasi lewat menu Riwayat Pesanan, lalu unggah bukti transfernya.",
+            "Pesanan {$pesanan->kode_pesanan} sudah masuk tahap akhir. Sisa tagihan {$this->rupiah($sisa)} bisa dilunasi lewat menu Riwayat Pesanan.",
             'Setelah lunas, pesanan langsung kami kirim.',
         ]));
     }

@@ -19,7 +19,8 @@ class DashboardController extends Controller
             'jumlah_per_status' => collect(Pesanan::STATUS)->mapWithKeys(fn ($s) => [$s => (int) ($perStatus[$s] ?? 0)]),
             'total_pesanan' => (int) $perStatus->sum(),
             'total_pelanggan' => User::where('role', User::ROLE_CUSTOMER)->count(),
-            'menunggu_verifikasi' => Pembayaran::where('status_pembayaran', 'Menunggu Verifikasi')->count(),
+            'belum_lunas' => Pesanan::with('pembayaran')->whereNot('status_pesanan', 'Dibatalkan')->get()
+                ->filter(fn (Pesanan $p) => (float) $p->total_harga > $p->totalDibayar())->count(),
             'total_pendapatan' => (float) Pembayaran::where('status_pembayaran', 'Lunas')->sum('nominal_bayar'),
             'pesanan_terbaru' => PesananResource::collection(
                 Pesanan::with('pelanggan', 'produk', 'pembayaran')->latest('tanggal_pesanan')->limit(5)->get()

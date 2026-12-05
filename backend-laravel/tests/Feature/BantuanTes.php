@@ -45,7 +45,7 @@ trait BantuanTes
         return array_merge([
             'produk_id' => $this->pendek->id,
             'jenis_bahan' => 'Combed Kenari 30s',
-            'jenis_sablon' => 'Sablon Plastisol',
+            'jenis_sablon' => 'Plastisol',
             'nomor_whatsapp' => '081234567890',
             'items' => [['tipe_ukuran' => 'standard', 'ukuran' => 'M', 'kuantitas' => 12]],
         ], $ubah);

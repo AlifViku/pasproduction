@@ -63,6 +63,28 @@ class PesananController extends Controller
         return new PesananResource($pesanan->load('pelanggan', 'produk', 'detail', 'pembayaran'));
     }
 
+    // Kurir dan nomor resi. WhatsApp ke pelanggan hanya dikirim saat resi baru diisi atau diganti.
+    public function pengiriman(Request $request, Pesanan $pesanan, NotifikasiHelper $notifikasi): PesananResource
+    {
+        $data = $request->validate([
+            'kurir' => ['required', 'string', 'max:50'],
+            'nomor_resi' => ['required', 'string', 'max:100'],
+        ], [], ['nomor_resi' => 'nomor resi']);
+
+        if ($pesanan->totalDibayar() <= 0 || $pesanan->status_pesanan === 'Dibatalkan') {
+            throw ValidationException::withMessages(['nomor_resi' => 'Resi hanya bisa diisi untuk pesanan yang sudah dibayar dan tidak dibatalkan.']);
+        }
+
+        $resiBaru = $pesanan->nomor_resi !== $data['nomor_resi'] || $pesanan->kurir !== $data['kurir'];
+        $pesanan->update($data + ['dikirim_pada' => $pesanan->dikirim_pada ?? now()]);
+
+        if ($resiBaru) {
+            $notifikasi->kirimResi($pesanan);
+        }
+
+        return new PesananResource($pesanan->load('pelanggan', 'produk', 'desain', 'detail', 'pembayaran'));
+    }
+
     public function pengingatPelunasan(Pesanan $pesanan, NotifikasiHelper $notifikasi, PembayaranService $pembayaran): JsonResponse
     {
         if ($pesanan->totalDibayar() <= 0 || $pembayaran->sisaTagihan($pesanan) <= 0) {

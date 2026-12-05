@@ -15,9 +15,17 @@ class DesainController extends Controller
 {
     public function __construct(private DesainService $service) {}
 
+    // ?status=draf untuk riwayat draft (terbaru diubah dulu), ?status=final untuk pilihan di form pesanan.
     public function index(Request $request): AnonymousResourceCollection
     {
-        return DesainResource::collection($request->user()->desain()->latest()->get());
+        $request->validate(['status' => ['nullable', 'in:draf,final']]);
+
+        return DesainResource::collection(
+            $request->user()->desain()
+                ->when($request->status, fn ($q, $status) => $q->where('status', $status))
+                ->latest('updated_at')
+                ->get()
+        );
     }
 
     public function store(DesainRequest $request): JsonResponse
@@ -37,8 +45,23 @@ class DesainController extends Controller
     public function update(DesainRequest $request, Desain3D $desain): DesainResource
     {
         $this->pastikanPemilik($request, $desain);
+        $this->pastikanBisaDiubah($desain);
 
         return new DesainResource($this->service->simpan($desain, $request));
+    }
+
+    public function destroy(Request $request, Desain3D $desain): JsonResponse
+    {
+        $this->pastikanPemilik($request, $desain);
+        $this->pastikanBisaDiubah($desain);
+        $this->service->hapus($desain);
+
+        return response()->json(['message' => 'Draft dihapus.']);
+    }
+
+    private function pastikanBisaDiubah(Desain3D $desain): void
+    {
+        abort_if($desain->terkunci(), 409, 'Desain ini sudah dipakai pesanan dan tidak bisa diubah. Buat desain baru.');
     }
 
     private function pastikanPemilik(Request $request, Desain3D $desain): void

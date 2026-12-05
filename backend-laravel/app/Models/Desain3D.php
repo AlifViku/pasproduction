@@ -10,10 +10,16 @@ class Desain3D extends Model
 {
     protected $table = 'desain_3d';
 
-    public const KOLOM_FILE = ['file_logo', 'pola_depan', 'pola_belakang', 'desain_penuh_depan', 'desain_penuh_belakang'];
+    public const KOLOM_FILE = ['file_logo', 'pola_depan', 'pola_belakang', 'desain_penuh_depan', 'desain_penuh_belakang', 'pratinjau'];
+
+    public const STATUS_DRAF = 'draf';
+
+    public const STATUS_FINAL = 'final';
 
     protected $fillable = [
         'pelanggan_id',
+        'status',
+        'nama',
         'warna_dasar',
         'tipe_lengan',
         'file_logo',
@@ -21,6 +27,7 @@ class Desain3D extends Model
         'pola_belakang',
         'desain_penuh_depan',
         'desain_penuh_belakang',
+        'pratinjau',
         'posisi_decal',
         'rotasi_decal',
         'skala_logo',
@@ -47,5 +54,11 @@ class Desain3D extends Model
     public function pesanan(): HasMany
     {
         return $this->hasMany(Pesanan::class, 'desain_id');
+    }
+
+    // Desain yang sudah dipakai pesanan dikunci supaya yang diproduksi sama dengan yang dipesan.
+    public function terkunci(): bool
+    {
+        return $this->exists && $this->pesanan()->exists();
     }
 }

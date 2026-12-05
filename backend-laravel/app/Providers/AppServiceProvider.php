@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Pembayaran\BypassGateway;
 use App\Services\Pembayaran\PaymentGateway;
+use App\Services\Pembayaran\SolosmartpayGateway;
 use Illuminate\Auth\Notifications\ResetPassword;
 use InvalidArgumentException;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -15,6 +16,11 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(PaymentGateway::class, fn () => match (config('services.pembayaran.driver')) {
             'bypass' => new BypassGateway,
+            'solosmartpay' => new SolosmartpayGateway(
+                (string) config('services.solosmartpay.token'),
+                config('services.solosmartpay.base_url'),
+                rtrim((string) config('app.frontend_url'), '/').'/status',
+            ),
             default => throw new InvalidArgumentException('Driver pembayaran tidak dikenal: '.config('services.pembayaran.driver')),
         });
     }

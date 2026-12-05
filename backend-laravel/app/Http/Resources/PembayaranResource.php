@@ -23,11 +23,10 @@ class PembayaranResource extends JsonResource
             'kanal_pembayaran' => $this->kanal_pembayaran,
             'payment_gateway' => $this->payment_gateway,
             'referensi_gateway' => $this->referensi_gateway,
+            'url_bayar' => $this->url_bayar,
             'nominal_bayar' => (float) $this->nominal_bayar,
             'sisa_tagihan' => (float) $this->sisa_tagihan,
             'status_pembayaran' => $this->status_pembayaran,
-            'ada_bukti_transfer' => (bool) $this->bukti_transfer,
-            'catatan_verifikasi' => $this->catatan_verifikasi,
             'tanggal_bayar' => $this->tanggal_bayar?->toIso8601String(),
             'dibuat_pada' => $this->created_at?->toIso8601String(),
         ];

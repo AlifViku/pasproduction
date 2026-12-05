@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PembayaranResource;
 use App\Models\Pembayaran;
-use App\Services\PembayaranService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
@@ -29,13 +28,4 @@ class PembayaranController extends Controller
         return PembayaranResource::collection($pembayaran);
     }
 
-    public function verifikasi(Request $request, Pembayaran $pembayaran, PembayaranService $service): PembayaranResource
-    {
-        $data = $request->validate([
-            'status' => ['required', 'in:Lunas,Ditolak'],
-            'catatan' => ['required_if:status,Ditolak', 'nullable', 'string', 'max:500'],
-        ], ['catatan.required_if' => 'Tulis alasan penolakan supaya pelanggan tahu apa yang harus diperbaiki.']);
-
-        return new PembayaranResource($service->verifikasi($pembayaran, $data['status'], $data['catatan'] ?? null)->load('pesanan', 'pelanggan'));
-    }
 }

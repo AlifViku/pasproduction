@@ -28,7 +28,7 @@ export function aturSaatTidakSah(fn) {
   saatTidakSah = fn;
 }
 
-async function kirim(method, path, { body, query, mentah = false } = {}) {
+async function kirim(method, path, { body, query } = {}) {
   const url = new URL(BASE_URL + path, window.location.origin);
   Object.entries(query || {}).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
@@ -59,7 +59,6 @@ async function kirim(method, path, { body, query, mentah = false } = {}) {
     throw new ApiError(pertama || data.message || `Permintaan gagal (${res.status}).`, res.status, data.errors || {});
   }
 
-  if (mentah) return res;
   if (res.status === 204) return null;
   return res.json();
 }
@@ -69,7 +68,6 @@ export const api = {
   post: (path, body) => kirim('POST', path, { body }),
   put: (path, body) => kirim('PUT', path, { body }),
   delete: (path) => kirim('DELETE', path),
-  blob: async (path) => (await kirim('GET', path, { mentah: true })).blob(),
 };
 
 // URL file dari Storage Laravel dibuat relatif supaya lewat proxy yang sama (three.js butuh gambar satu origin).
@@ -77,18 +75,4 @@ export function urlAset(url) {
   if (!url) return null;
   const i = url.indexOf('/storage/');
   return i >= 0 ? url.slice(i) : url;
-}
-
-// Bukti transfer ada di disk privat, jadi harus diambil pakai token lalu dibuka sebagai blob.
-export async function bukaBuktiTransfer(pembayaranId) {
-  const tab = window.open('', '_blank');
-  try {
-    const blob = await api.blob(`/pembayaran/${pembayaranId}/bukti`);
-    const url = URL.createObjectURL(blob);
-    if (tab) tab.location.href = url;
-    else window.open(url, '_blank');
-  } catch (err) {
-    tab?.close();
-    alert(err.message);
-  }
 }

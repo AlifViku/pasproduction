@@ -1,331 +1,454 @@
 import { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Plus, Trash2, CheckCircle, MessageSquare } from 'lucide-react';
-import { api } from '../../lib/api';
-import { rupiah, tanggal, useMuat } from '../../lib/format';
+import { Check, Shirt } from 'lucide-react';
+import { api, urlAset } from '../../lib/api';
+import { rupiah, tanggal, labelUkuran, useMuat } from '../../lib/format';
+import { Panel, Isian, Pilihan, Tombol, Pesan, KeadaanGalat, KeadaanMemuat, kelasTombol } from '../../components/dasar';
 
 const unik = (arr) => [...new Set(arr)];
+const LABEL_LENGAN = { short: 'Lengan pendek', long: 'Lengan panjang' };
+const UKURAN_CUSTOM_KOSONG = { panjang_badan: '', lebar_dada: '', panjang_lengan: '', lebar_bahu: '' };
+const LABEL_CUSTOM = {
+  panjang_badan: 'Panjang badan',
+  lebar_dada: 'Lebar dada',
+  panjang_lengan: 'Panjang lengan',
+  lebar_bahu: 'Lebar bahu',
+};
 
+// Setiap navigasi ke /order (menu, "Pesan lagi", atau dari editor) membuat form baru, jadi isi lama tidak tertinggal.
 export default function OrderForm() {
+  const { key } = useLocation();
+  return <FormPesanan key={key} />;
+}
+
+function FormPesanan() {
   const { state } = useLocation();
-  const currentUser = useStore(s => s.currentUser);
+  // Dari tombol "Pesan lagi" di riwayat: desain, bahan, sablon, dan ukuran pesanan lama ikut terisi.
+  const ulang = state?.ulang ?? null;
+  const currentUser = useStore((s) => s.currentUser);
   const navigate = useNavigate();
 
-  const { data: katalog, galat: galatKatalog } = useMuat(() => api.get('/katalog'));
+  const { data: katalog, memuat: memuatKatalog, galat: galatKatalog, muatUlang } = useMuat(() => api.get('/katalog'));
   const { data: desainSaya } = useMuat(() => api.get('/desain'));
-  const products = katalog?.produk || [];
-  const designs = desainSaya?.data || [];
+  const produk = katalog?.produk || [];
+  // Pilihan desain: semua draft, ditambah desain dari pesanan lama kalau datang lewat "Pesan lagi".
+  const daftarDesain = (desainSaya?.data || []).filter((d) => d.status === 'draf' || (ulang && String(d.id) === String(state.designId)));
   const minKuantitas = katalog?.min_kuantitas || 12;
 
-  const [designId, setDesignId] = useState(state?.designId ? String(state.designId) : '');
-  const [productId, setProductId] = useState('');
-  const [fabric, setFabric] = useState('');
-  const [printType, setPrintType] = useState('');
-  const [phone, setPhone] = useState(currentUser?.nomor_telepon || '');
-  const [notes, setNotes] = useState('');
+  const [desainId, setDesainId] = useState(state?.designId ? String(state.designId) : '');
+  const [bahan, setBahan] = useState(ulang?.jenis_bahan ?? '');
+  const [sablon, setSablon] = useState(ulang?.jenis_sablon ?? '');
   const [mengirim, setMengirim] = useState(false);
+  const [galatKirim, setGalatKirim] = useState('');
 
-  // Items State
-  const [items, setItems] = useState([]);
-  
-  // Form State for Adding an Item
-  const [sizeType, setSizeType] = useState('standard');
-  const [size, setSize] = useState('L');
-  const [customSize, setCustomSize] = useState({ panjang_badan: '', lebar_dada: '', panjang_lengan: '', lebar_bahu: '' });
-  const [itemQuantity, setItemQuantity] = useState(1);
+  const [items, setItems] = useState(() => (ulang?.items ?? []).map((item, i) => ({ ...item, key: `ulang-${i}` })));
+  const [tipeUkuran, setTipeUkuran] = useState('standard');
+  const [ukuran, setUkuran] = useState('L');
+  const [ukuranCustom, setUkuranCustom] = useState(UKURAN_CUSTOM_KOSONG);
+  const [jumlah, setJumlah] = useState(1);
+  const [galatItem, setGalatItem] = useState('');
+  const [langkah, setLangkah] = useState(0);
+  const [galatLangkah, setGalatLangkah] = useState('');
+
+  // Model kaos selalu mengikuti desain (lengan pendek/panjang dipilih di awal editor), tidak bisa diganti di sini.
+  // Sebelum desain dipilih, bahan dan sablon memakai produk pertama hanya untuk estimasi.
+  const desainAktif = daftarDesain.find((d) => String(d.id) === desainId);
+  const produkSesuaiDesain = desainAktif && produk.find((p) => p.tipe_lengan === desainAktif.tipe_lengan);
+  const produkAktif = produkSesuaiDesain || produk[0];
 
   // Pilihan bahan dan sablon hanya dari kombinasi yang sudah diberi harga oleh admin.
-  const selectedProduct = products.find(p => String(p.id) === productId) || products[0];
-  const tierProduk = selectedProduct?.harga || [];
-  const pilihanBahan = unik(tierProduk.map(h => h.jenis_bahan));
-  const bahanAktif = pilihanBahan.includes(fabric) ? fabric : pilihanBahan[0] || '';
-  const pilihanSablon = unik(tierProduk.filter(h => h.jenis_bahan === bahanAktif).map(h => h.jenis_sablon));
-  const sablonAktif = pilihanSablon.includes(printType) ? printType : pilihanSablon[0] || '';
+  const tierProduk = produkAktif?.harga || [];
+  const pilihanBahan = unik(tierProduk.map((h) => h.jenis_bahan));
+  const bahanAktif = pilihanBahan.includes(bahan) ? bahan : pilihanBahan[0] || '';
+  const pilihanSablon = unik(tierProduk.filter((h) => h.jenis_bahan === bahanAktif).map((h) => h.jenis_sablon));
+  const sablonAktif = pilihanSablon.includes(sablon) ? sablon : pilihanSablon[0] || '';
 
-  // Calculations
-  const totalQuantity = items.reduce((sum, item) => sum + item.kuantitas, 0);
+  const totalKuantitas = items.reduce((n, i) => n + i.kuantitas, 0);
+  const kurang = Math.max(0, minKuantitas - totalKuantitas);
 
   // Tier ditentukan dari total kuantitas; sebelum minimal tercapai, estimasi memakai tier terendah. Harga final dihitung backend.
-  const qtyTier = Math.max(minKuantitas, totalQuantity);
-  const currentUnitPrice = tierProduk.find(h => h.jenis_bahan === bahanAktif && h.jenis_sablon === sablonAktif
-    && qtyTier >= h.min_kuantitas && (h.maks_kuantitas === null || qtyTier <= h.maks_kuantitas))?.harga_satuan || 0;
-  const totalPrice = currentUnitPrice * totalQuantity;
+  const qtyTier = Math.max(minKuantitas, totalKuantitas);
+  const hargaSatuan =
+    tierProduk.find(
+      (h) =>
+        h.jenis_bahan === bahanAktif &&
+        h.jenis_sablon === sablonAktif &&
+        qtyTier >= h.min_kuantitas &&
+        (h.maks_kuantitas === null || qtyTier <= h.maks_kuantitas),
+    )?.harga_satuan || 0;
 
-  const handleAddItem = () => {
-    if (sizeType === 'custom' && Object.values(customSize).some(v => !v)) {
-      alert('Harap lengkapi semua ukuran custom.');
+  const tambahItem = () => {
+    if (tipeUkuran === 'custom' && Object.values(ukuranCustom).some((v) => !v)) {
+      setGalatItem('Lengkapi keempat ukuran custom.');
       return;
     }
-    if (!(itemQuantity >= 1)) {
-      alert('Jumlah tidak boleh kurang dari 1.');
+    if (!(jumlah >= 1)) {
+      setGalatItem('Jumlah minimal 1.');
       return;
     }
-
-    const newItem = sizeType === 'standard'
-      ? { key: Date.now(), tipe_ukuran: 'standard', ukuran: size, kuantitas: itemQuantity }
-      : { key: Date.now(), tipe_ukuran: 'custom', ...Object.fromEntries(Object.entries(customSize).map(([k, v]) => [k, Number(v)])), kuantitas: itemQuantity };
-
-    setItems([...items, newItem]);
-    
-    // Reset temporary states
-    setItemQuantity(1);
-    if (sizeType === 'custom') {
-       setCustomSize({ panjang_badan: '', lebar_dada: '', panjang_lengan: '', lebar_bahu: '' });
-    }
+    setGalatItem('');
+    const item =
+      tipeUkuran === 'standard'
+        ? { key: Date.now(), tipe_ukuran: 'standard', ukuran, kuantitas: jumlah }
+        : {
+            key: Date.now(),
+            tipe_ukuran: 'custom',
+            ...Object.fromEntries(Object.entries(ukuranCustom).map(([k, v]) => [k, Number(v)])),
+            kuantitas: jumlah,
+          };
+    setItems([...items, item]);
+    setJumlah(1);
+    if (tipeUkuran === 'custom') setUkuranCustom(UKURAN_CUSTOM_KOSONG);
   };
 
-  const handleRemoveItem = (key) => {
-    setItems(items.filter(item => item.key !== key));
+  // Syarat tiap langkah sebelum boleh lanjut; pesan dipakai juga untuk tombol Buat pesanan.
+  const masalahLangkah = (i) => {
+    if (i === 0) {
+      if (produk.length === 0) return 'Belum ada produk yang punya harga. Hubungi admin.';
+      if (!desainId) return 'Pilih desain dulu.';
+      if (!produkSesuaiDesain) return 'Model desain ini belum punya harga. Hubungi admin.';
+    }
+    if (i === 1) {
+      if (items.length === 0) return 'Tambahkan minimal satu ukuran.';
+      if (kurang > 0) return `Minimal ${minKuantitas} pcs, kurang ${kurang} lagi.`;
+    }
+    return '';
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!designId) {
-      alert('Silakan pilih atau buat desain terlebih dahulu.');
-      return;
+  const keLangkah = (tujuan) => {
+    for (let i = 0; i < tujuan; i++) {
+      const masalah = masalahLangkah(i);
+      if (masalah) {
+        setLangkah(i);
+        setGalatLangkah(masalah);
+        return;
+      }
     }
-    if (items.length === 0) {
-      alert('Anda belum menambahkan satupun ukuran ke daftar pesanan.');
-      return;
-    }
-    if (totalQuantity < minKuantitas) {
-      alert(`Total minimal jumlah pemesanan adalah ${minKuantitas} pcs.`);
-      return;
-    }
+    setGalatLangkah('');
+    setLangkah(tujuan);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
+  const kirim = async () => {
+    setGalatKirim('');
     setMengirim(true);
     try {
       await api.post('/pesanan', {
-        produk_id: selectedProduct.id,
-        desain_id: Number(designId),
+        produk_id: produkAktif.id,
+        desain_id: Number(desainId),
         jenis_bahan: bahanAktif,
         jenis_sablon: sablonAktif,
-        nomor_whatsapp: phone.trim() || null,
-        catatan: notes.trim() || null,
         items: items.map(({ key: _key, ...item }) => item),
       });
       navigate('/status');
     } catch (err) {
-      alert(err.message);
+      setGalatKirim(err.message);
     } finally {
       setMengirim(false);
     }
   };
 
+  if (memuatKatalog) return <KeadaanMemuat teks="Memuat katalog..." className="py-24" />;
+  if (galatKatalog) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14 sm:px-8">
+        <KeadaanGalat pesan={galatKatalog} onCobaLagi={muatUlang} />
+      </div>
+    );
+  }
+
+  const terakhir = LANGKAH.length - 1;
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <div className="bg-white rounded-3xl shadow-xl border border-gray-100 p-8">
-        <h2 className="text-3xl font-extrabold text-gray-900 mb-2">Formulir Pemesanan Custom</h2>
-        <p className="text-gray-500 mb-8">Lengkapi detail produk, spesifikasi bahan & sablon, dan masukkan variasi ukuran baju yang Anda butuhkan.</p>
-        
-        <form onSubmit={handleSubmit} className="space-y-8">
-          {/* Section 1: Desain & Spesifikasi Bahan */}
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-4">
-             <h3 className="text-lg font-bold text-gray-800">1. Desain & Spesifikasi Produk</h3>
-             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Pilih Model Kaos</label>
-                  <select value={selectedProduct ? String(selectedProduct.id) : ''} onChange={(e) => setProductId(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff] focus:border-[#aa3bff] transition-all bg-white font-medium text-sm">
-                    {products.map(p => (
-                       <option key={p.id} value={p.id}>{p.nama_produk}</option>
-                    ))}
-                  </select>
-                  {galatKatalog && <p className="mt-2 text-xs text-red-600" role="alert">{galatKatalog}</p>}
-                  {katalog && products.length === 0 && <p className="mt-2 text-xs text-red-600">Belum ada produk yang punya harga. Hubungi admin.</p>}
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Desain Anda</label>
-                  <div className="flex gap-2">
-                    <select required value={designId} onChange={(e) => setDesignId(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff] bg-white font-medium text-sm">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-8 lg:py-14">
+      <h1 className="text-3xl font-extrabold sm:text-4xl">Buat pesanan</h1>
+
+      <Stepper langkah={langkah} onPilih={keLangkah} />
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (langkah < terakhir) keLangkah(langkah + 1);
+        }}
+        className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start"
+      >
+        <div>
+          {langkah === 0 && (
+            <Panel judul="Produk">
+              {produk.length === 0 ? (
+                <Pesan nada="peringatan">Belum ada produk yang punya harga. Hubungi admin.</Pesan>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Pilihan label="Desain" wajib value={desainId} onChange={(e) => setDesainId(e.target.value)}>
                       <option value="">Pilih desain</option>
-                      {designs.map(d => (
-                        <option key={d.id} value={d.id}>Desain #{d.id} · {tanggal(d.dibuat_pada)}</option>
+                      {daftarDesain.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.nama || `Desain #${d.id}`} · {LABEL_LENGAN[d.tipe_lengan] ?? 'Kaos'} ·{' '}
+                          {d.status === 'draf' ? tanggal(d.diubah_pada || d.dibuat_pada) : `dari ${ulang.kode}`}
+                        </option>
                       ))}
-                    </select>
-                    <Link to="/design" className="px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-100 whitespace-nowrap text-sm font-bold shadow-sm transition-colors">Buat Desain</Link>
+                    </Pilihan>
+                    <Link to="/design" className={`${kelasTombol({ varian: 'teks' })} mt-1 -ml-2`}>
+                      Buat desain baru
+                    </Link>
                   </div>
+                  <Isian
+                    label="Model"
+                    value={produkSesuaiDesain?.nama_produk ?? ''}
+                    placeholder={desainAktif ? 'Belum ada harga untuk model ini' : 'Pilih desain dulu'}
+                    readOnly
+                    keterangan="Mengikuti desain."
+                  />
+                  <Pilihan label="Bahan" value={bahanAktif} onChange={(e) => setBahan(e.target.value)}>
+                    {pilihanBahan.map((b) => (
+                      <option key={b}>{b}</option>
+                    ))}
+                  </Pilihan>
+                  <Pilihan label="Sablon" value={sablonAktif} onChange={(e) => setSablon(e.target.value)}>
+                    {pilihanSablon.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </Pilihan>
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {langkah === 1 && (
+            <Panel judul="Ukuran dan jumlah" keterangan={`Minimal ${minKuantitas} pcs total.`}>
+              <fieldset>
+                <legend className="sr-only">Jenis ukuran</legend>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  {[
+                    ['standard', 'Standar'],
+                    ['custom', 'Custom (cm)'],
+                  ].map(([nilai, label]) => (
+                    <label key={nilai} className="inline-flex min-h-11 items-center gap-2 font-semibold">
+                      <input
+                        type="radio"
+                        name="tipe-ukuran"
+                        checked={tipeUkuran === nilai}
+                        onChange={() => setTipeUkuran(nilai)}
+                        className="h-4 w-4 accent-brand-tua"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="mt-4 grid items-end gap-4 sm:grid-cols-[1fr_7rem_auto]">
+                {tipeUkuran === 'standard' ? (
+                  <Pilihan label="Ukuran" value={ukuran} onChange={(e) => setUkuran(e.target.value)}>
+                    {(katalog?.ukuran || ['S', 'M', 'L', 'XL', 'XXL']).map((u) => (
+                      <option key={u}>{u}</option>
+                    ))}
+                  </Pilihan>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {Object.keys(LABEL_CUSTOM).map((k) => (
+                      <Isian
+                        key={k}
+                        label={LABEL_CUSTOM[k]}
+                        type="number"
+                        min="1"
+                        inputMode="decimal"
+                        value={ukuranCustom[k]}
+                        onChange={(e) => setUkuranCustom({ ...ukuranCustom, [k]: e.target.value })}
+                      />
+                    ))}
+                  </div>
+                )}
+                <Isian label="Jumlah" type="number" min="1" value={jumlah} onChange={(e) => setJumlah(parseInt(e.target.value, 10))} />
+                <Tombol varian="kedua" onClick={tambahItem}>
+                  Tambah
+                </Tombol>
+              </div>
+              {galatItem && (
+                <Pesan nada="bahaya" className="mt-4">
+                  {galatItem}
+                </Pesan>
+              )}
+
+              {items.length > 0 && (
+                <ul className="mt-6 divide-y divide-garis border-y border-garis">
+                  {items.map((item) => (
+                    <li key={item.key} className="flex items-center justify-between gap-4 py-2">
+                      <span className="text-[15px]">{labelUkuran(item)}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="angka font-semibold">{item.kuantitas} pcs</span>
+                        <button
+                          type="button"
+                          onClick={() => setItems(items.filter((i) => i.key !== item.key))}
+                          className="inline-flex min-h-11 items-center px-2 text-[15px] font-semibold text-bahaya underline-offset-4 hover:underline"
+                          aria-label={`Hapus ${labelUkuran(item)}`}
+                        >
+                          Hapus
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          )}
+
+          {langkah === 2 && (
+            <Panel judul="Periksa pesanan">
+              <div className="grid gap-6 sm:grid-cols-[13rem_1fr]">
+                {/* Pratinjau dari kanvas editor saat desain disimpan; desain lama tanpa pratinjau memakai ikon kaos berwarna. */}
+                <div className="mx-auto flex aspect-square w-full max-w-60 items-center justify-center overflow-hidden rounded-panel border border-garis bg-latar sm:max-w-none">
+                  {urlAset(desainAktif?.pratinjau) ? (
+                    <img
+                      src={urlAset(desainAktif.pratinjau)}
+                      alt={`Pratinjau ${desainAktif.nama || 'desain'}`}
+                      width="208"
+                      height="208"
+                      className="h-full w-full scale-150 object-contain"
+                    />
+                  ) : (
+                    <Shirt className="h-24 w-24 text-tinta-lembut" fill={desainAktif?.warna_dasar || 'none'} strokeWidth={1} aria-hidden="true" />
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Pilihan Bahan Kain</label>
-                  <select value={bahanAktif} onChange={(e) => setFabric(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff] focus:border-[#aa3bff] transition-all bg-white font-medium text-sm">
-                    {pilihanBahan.map(b => <option key={b} value={b}>{b}</option>)}
-                  </select>
+                <div className="min-w-0">
+                  <p className="text-xl font-bold">{desainAktif?.nama || `Desain #${desainId}`}</p>
+                  <dl className="mt-3 divide-y divide-garis border-y border-garis text-[15px]">
+                    {[
+                      ['Model', produkAktif?.nama_produk],
+                      ['Bahan', bahanAktif],
+                      ['Sablon', sablonAktif],
+                    ].map(([label, nilai]) => (
+                      <div key={label} className="flex justify-between gap-4 py-2.5">
+                        <dt className="text-tinta-lembut">{label}</dt>
+                        <dd className="text-right font-semibold">{nilai}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Pilihan Jenis Sablon / Bordir</label>
-                  <select value={sablonAktif} onChange={(e) => setPrintType(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff] focus:border-[#aa3bff] transition-all bg-white font-medium text-sm">
-                    {pilihanSablon.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
-             </div>
-          </div>
+              <section className="mt-6" aria-labelledby="judul-ukuran-konfirmasi">
+                <h3 id="judul-ukuran-konfirmasi" className="font-bold">
+                  Ukuran <span className="angka font-medium text-tinta-lembut">({totalKuantitas} pcs)</span>
+                </h3>
+                <ul className="mt-2 divide-y divide-garis border-y border-garis text-[15px]">
+                  {items.map((i) => (
+                    <li key={i.key} className="flex justify-between gap-4 py-2.5">
+                      <span>{labelUkuran(i)}</span>
+                      <span className="angka font-semibold">{i.kuantitas} pcs</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-          {/* Section 2: Items Array */}
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-6">
-             <div className="flex justify-between items-center">
-               <h3 className="text-lg font-bold text-gray-800">2. Rincian Ukuran & Jumlah</h3>
-               <span className="text-sm font-medium bg-purple-100 text-purple-700 px-3 py-1 rounded-full border border-purple-200">
-                 Min. Order: {minKuantitas} pcs
-               </span>
-             </div>
-             
-             {/* Add Item Form */}
-             <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-               <div className="flex gap-6 mb-5">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={sizeType === 'standard'} onChange={() => setSizeType('standard')} className="w-4 h-4 text-[#aa3bff] focus:ring-[#aa3bff]" />
-                    <span className="text-sm font-semibold text-gray-700">Ukuran Standar</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={sizeType === 'custom'} onChange={() => setSizeType('custom')} className="w-4 h-4 text-[#aa3bff] focus:ring-[#aa3bff]" />
-                    <span className="text-sm font-semibold text-gray-700">Ukuran Kustom</span>
-                  </label>
-               </div>
-
-               <div className="flex flex-col md:flex-row gap-4 items-end">
-                 {sizeType === 'standard' ? (
-                    <div className="w-full md:w-1/3">
-                      <label className="block text-xs font-semibold text-gray-500 mb-1">Ukuran Standar</label>
-                      <select value={size} onChange={(e) => setSize(e.target.value)} className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-[#aa3bff]">
-                        {(katalog?.ukuran || ['S', 'M', 'L', 'XL', 'XXL']).map(u => <option key={u} value={u}>{u}</option>)}
-                      </select>
-                    </div>
-                 ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 w-full md:w-3/4">
-                       <div>
-                         <label className="block text-xs font-semibold text-gray-500 mb-1">P. Badan (cm)</label>
-                         <input type="number" value={customSize.panjang_badan} onChange={e => setCustomSize({...customSize, panjang_badan: e.target.value})} className="w-full p-2.5 border rounded-lg text-sm" />
-                       </div>
-                       <div>
-                         <label className="block text-xs font-semibold text-gray-500 mb-1">L. Dada (cm)</label>
-                         <input type="number" value={customSize.lebar_dada} onChange={e => setCustomSize({...customSize, lebar_dada: e.target.value})} className="w-full p-2.5 border rounded-lg text-sm" />
-                       </div>
-                       <div>
-                         <label className="block text-xs font-semibold text-gray-500 mb-1">P. Lengan (cm)</label>
-                         <input type="number" value={customSize.panjang_lengan} onChange={e => setCustomSize({...customSize, panjang_lengan: e.target.value})} className="w-full p-2.5 border rounded-lg text-sm" />
-                       </div>
-                       <div>
-                         <label className="block text-xs font-semibold text-gray-500 mb-1">L. Bahu (cm)</label>
-                         <input type="number" value={customSize.lebar_bahu} onChange={e => setCustomSize({...customSize, lebar_bahu: e.target.value})} className="w-full p-2.5 border rounded-lg text-sm" />
-                       </div>
-                    </div>
-                 )}
-                 
-                 <div className="w-full md:w-32">
-                   <label className="block text-xs font-semibold text-gray-500 mb-1">Jumlah</label>
-                   <input type="number" min="1" value={itemQuantity} onChange={(e) => setItemQuantity(parseInt(e.target.value, 10))} className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-[#aa3bff]" />
-                 </div>
-                 
-                 <button type="button" onClick={handleAddItem} className="w-full md:w-auto px-4 py-2.5 bg-[#111] hover:bg-gray-800 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition-colors">
-                   <Plus className="w-4 h-4" /> Tambah
-                 </button>
-               </div>
-             </div>
-
-             {/* Items List */}
-             {items.length > 0 && (
-               <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-                 <table className="w-full text-sm text-left">
-                   <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
-                     <tr>
-                       <th className="px-4 py-3">Tipe</th>
-                       <th className="px-4 py-3">Detail Ukuran</th>
-                       <th className="px-4 py-3 text-center">Jumlah</th>
-                       <th className="px-4 py-3 text-center">Aksi</th>
-                     </tr>
-                   </thead>
-                   <tbody className="divide-y divide-gray-100">
-                     {items.map((item) => (
-                       <tr key={item.key} className="hover:bg-gray-50">
-                         <td className="px-4 py-3 font-medium text-gray-900">
-                           {item.tipe_ukuran === 'standard' ? <span className="text-blue-600 bg-blue-50 px-2 py-1 rounded">Standar</span> : <span className="text-purple-600 bg-purple-50 px-2 py-1 rounded">Custom</span>}
-                         </td>
-                         <td className="px-4 py-3">
-                           {item.tipe_ukuran === 'standard' ? (
-                             <span className="font-bold text-lg">{item.ukuran}</span>
-                           ) : (
-                             <span className="text-xs text-gray-600">PB: {item.panjang_badan} | LD: {item.lebar_dada} | PL: {item.panjang_lengan} | LB: {item.lebar_bahu}</span>
-                           )}
-                         </td>
-                         <td className="px-4 py-3 text-center font-bold text-gray-900">{item.kuantitas} pcs</td>
-                         <td className="px-4 py-3 text-center">
-                           <button type="button" onClick={() => handleRemoveItem(item.key)} className="text-red-500 hover:text-red-700 p-1 rounded-lg hover:bg-red-50 transition-colors">
-                             <Trash2 className="w-5 h-5 mx-auto" />
-                           </button>
-                         </td>
-                       </tr>
-                     ))}
-                   </tbody>
-                 </table>
-                 <div className="bg-gray-50 px-4 py-3 border-t text-right flex justify-between items-center">
-                    <span className="text-gray-500 font-medium text-sm">Total Kaos Terkumpul:</span>
-                    <span className={`text-xl font-extrabold ${totalQuantity >= minKuantitas ? 'text-green-600' : 'text-red-500'}`}>{totalQuantity} pcs</span>
-                 </div>
-               </div>
-             )}
-          </div>
-
-          <div className="bg-gray-50 p-6 rounded-2xl border border-gray-200 space-y-4">
-            <h3 className="text-lg font-bold text-gray-800">3. Kontak WhatsApp & Catatan Akhir</h3>
-            
-            {/* WhatsApp Contact Input */}
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <MessageSquare className="w-4 h-4 text-emerald-600" /> Nomor WhatsApp Aktif (Untuk Notifikasi & Status)
+              <div className="mt-6 flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-garis pb-2.5 text-[15px]">
+                <span className="text-tinta-lembut">Nomor WhatsApp</span>
+                <span className="angka font-semibold">
+                  {currentUser?.nomor_telepon || (
+                    <span className="font-normal text-bahaya">
+                      Belum ada.{' '}
+                      <Link to="/profile" className="font-semibold underline underline-offset-4">
+                        Isi di profil
+                      </Link>
+                    </span>
+                  )}
                 </span>
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Notifikasi WhatsApp Aktif
-                </span>
-              </label>
-              <input 
-                type="text" 
-                value={phone} 
-                onChange={(e) => setPhone(e.target.value)} 
-                placeholder="Contoh: 08123456789 atau 628123456789" 
-                className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-mono font-semibold text-sm transition-all"
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Rincian tagihan, rekening transfer, dan progres pengerjaan kaos akan dikirimkan langsung ke nomor WhatsApp ini.
-              </p>
-            </div>
+              </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Catatan Tambahan (Opsional)</label>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Tuliskan catatan tambahan jika ada permintaan khusus untuk produksi..." className="w-full p-3.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff] resize-none shadow-sm text-sm" rows="2"></textarea>
-            </div>
-            
-            <div className="bg-gradient-brand p-6 rounded-2xl shadow-lg flex justify-between items-center text-white mt-4">
-               <div>
-                 <span className="text-white/80 font-medium block text-sm">Estimasi Total Harga Pembayaran</span>
-                 <span className="text-sm font-semibold">({totalQuantity} pcs x {rupiah(currentUnitPrice)})</span>
-               </div>
-               <span className="text-3xl font-extrabold">{rupiah(totalPrice)}</span>
-            </div>
-          </div>
+            </Panel>
+          )}
 
-          <div className="pt-4">
-            <button 
-              type="submit" 
-              disabled={totalQuantity < minKuantitas || mengirim} 
-              className={`w-full flex items-center justify-center gap-2 py-4 px-4 border border-transparent rounded-xl shadow-xl text-lg font-extrabold text-white transition-all ${
-                totalQuantity >= minKuantitas && !mengirim
-                  ? 'bg-gradient-brand hover-lift cursor-pointer shadow-[#aa3bff]/25' 
-                  : 'bg-gray-400 cursor-not-allowed opacity-70'
-              }`}
-            >
-              <CheckCircle className="w-5 h-5" /> {mengirim ? 'Membuat pesanan...' : 'Konfirmasi & Buat Pesanan'}
-            </button>
-            {totalQuantity < minKuantitas && (
-              <p className="text-center text-red-500 font-medium mt-3 text-sm">Anda harus memesan minimal {minKuantitas} pcs. (Kurang {minKuantitas - totalQuantity} pcs lagi)</p>
+          {(galatLangkah || galatKirim) && (
+            <Pesan nada="bahaya" className="mt-4">
+              {galatLangkah || galatKirim}
+            </Pesan>
+          )}
+
+          <div className="mt-6 flex items-center justify-between gap-3">
+            {langkah > 0 ? (
+              <Tombol varian="kedua" onClick={() => keLangkah(langkah - 1)}>
+                Kembali
+              </Tombol>
+            ) : (
+              <span />
+            )}
+            {langkah < terakhir ? (
+              <Tombol type="submit">Lanjut</Tombol>
+            ) : (
+              <Tombol onClick={kirim} memuat={mengirim} teksMemuat="Membuat pesanan...">
+                Buat pesanan
+              </Tombol>
             )}
           </div>
-        </form>
-      </div>
+        </div>
+
+        <aside className="rounded-panel border border-garis bg-permukaan p-5 sm:p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-bold">Ringkasan</h2>
+          <dl className="mt-4 divide-y divide-garis border-y border-garis text-[15px]">
+            <div className="flex justify-between gap-4 py-2">
+              <dt className="text-tinta-lembut">Jumlah</dt>
+              <dd className="angka font-semibold">{totalKuantitas} pcs</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-2.5">
+              <dt className="font-semibold">Estimasi total</dt>
+              <dd className="angka text-xl font-extrabold">{rupiah(hargaSatuan * totalKuantitas)}</dd>
+            </div>
+          </dl>
+          {kurang > 0 && <p className="mt-3 text-sm text-tinta-lembut">Kurang {kurang} pcs lagi.</p>}
+        </aside>
+      </form>
     </div>
+  );
+}
+
+const LANGKAH = ['Produk', 'Ukuran', 'Konfirmasi'];
+
+// Stepper garis: lingkaran bernomor (centang kalau sudah lewat) dihubungkan garis yang terisi sampai langkah aktif.
+function Stepper({ langkah, onPilih }) {
+  return (
+    <nav aria-label="Langkah pemesanan" className="mt-8">
+      <ol className="flex items-start">
+        {LANGKAH.map((nama, i) => {
+          const selesai = i < langkah;
+          const aktif = i === langkah;
+          return (
+            <li key={nama} className="relative flex flex-1 flex-col items-center text-center">
+              {i > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-4 h-0.5 -translate-y-1/2 ${i <= langkah ? 'bg-brand-tua' : 'bg-garis'}`}
+                  style={{ left: 'calc(-50% + 1.5rem)', right: 'calc(50% + 1.5rem)' }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => onPilih(i)}
+                disabled={i > langkah}
+                aria-current={aktif ? 'step' : undefined}
+                className="group relative z-10 flex flex-col items-center gap-2 disabled:cursor-default"
+              >
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-bold ${
+                    selesai
+                      ? 'border-brand-tua bg-brand-tua text-white'
+                      : aktif
+                        ? 'border-brand-tua bg-permukaan text-brand-tua'
+                        : 'border-garis-kuat bg-permukaan text-tinta-lembut'
+                  }`}
+                >
+                  {selesai ? <Check className="h-4 w-4" aria-hidden="true" /> : i + 1}
+                </span>
+                <span className={`text-sm ${aktif ? 'font-bold text-tinta' : selesai ? 'font-semibold text-tinta group-hover:underline' : 'text-tinta-lembut'}`}>
+                  {nama}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

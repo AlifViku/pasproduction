@@ -29,7 +29,7 @@ const STATUS_PESANAN = [
   'Selesai',
   'Dibatalkan',
 ];
-const STATUS_PEMBAYARAN = ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Lunas', 'Ditolak'];
+const STATUS_PEMBAYARAN = ['Menunggu Pembayaran', 'Lunas', 'Ditolak'];
 
 function Bagian({ judul, children }) {
   return (
@@ -78,7 +78,7 @@ export default function KatalogKomponen() {
             <Tombol>Simpan desain</Tombol>
             <Tombol varian="kedua">Lihat pratinjau</Tombol>
             <Tombol varian="teks">Batal</Tombol>
-            <Tombol varian="bahaya">Tolak bukti transfer</Tombol>
+            <Tombol varian="bahaya">Nonaktifkan akun</Tombol>
             <Tombol disabled>Nonaktif</Tombol>
             <Tombol memuat={memuat} teksMemuat="Menyimpan..." onClick={cobaMemuat}>
               Coba keadaan memuat
@@ -133,7 +133,7 @@ export default function KatalogKomponen() {
 
         <Bagian judul="Pesan">
           <div className="grid gap-3">
-            <Pesan nada="info">Info rekening belum diisi admin.</Pesan>
+            <Pesan nada="info">Token Fonnte belum diisi.</Pesan>
             <Pesan nada="sukses" judul="Desain tersimpan">Desainnya bisa dipilih waktu mengisi form pesanan.</Pesan>
             <Pesan nada="peringatan">Pesanan ini belum dibayar, jadi belum bisa masuk produksi.</Pesan>
             <Pesan nada="bahaya" judul="Gagal masuk">Email atau password salah.</Pesan>

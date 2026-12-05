@@ -29,6 +29,9 @@ class PesananResource extends JsonResource
             'nomor_whatsapp' => $this->nomor_whatsapp,
             'catatan' => $this->catatan,
             'status_pesanan' => $this->status_pesanan,
+            'kurir' => $this->kurir,
+            'nomor_resi' => $this->nomor_resi,
+            'dikirim_pada' => $this->dikirim_pada?->toIso8601String(),
             'tanggal_pesanan' => $this->tanggal_pesanan?->toIso8601String(),
             'detail' => $this->whenLoaded('detail', fn () => $this->detail->map(fn ($d) => [
                 'id' => $d->id,

@@ -36,8 +36,14 @@ return [
     ],
 
     'pembayaran' => [
-        // bypass: langsung lunas tanpa gateway. Ganti ke solosmartpay setelah integrasinya dibuat.
+        // bypass: langsung lunas tanpa gateway (dipakai tes otomatis). solosmartpay: invoice sungguhan lewat API.
         'driver' => env('PAYMENT_GATEWAY', 'bypass'),
+    ],
+
+    'solosmartpay' => [
+        'token' => env('SOLOSMARTPAY_TOKEN'),
+        'base_url' => env('SOLOSMARTPAY_BASE_URL', 'https://solosmartpay.com/v1'),
+        'webhook_secret' => env('SOLOSMARTPAY_WEBHOOK_SECRET'),
     ],
 
 ];

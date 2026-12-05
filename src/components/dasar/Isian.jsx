@@ -3,7 +3,7 @@ import { useId } from 'react';
 const KELAS_KONTROL =
   'block w-full min-h-11 px-3.5 py-2.5 rounded-tombol bg-permukaan text-[15px] text-tinta ' +
   'border border-garis-kuat transition-[border-color,box-shadow] duration-[120ms] ' +
-  'hover:border-tinta focus-visible:outline-none focus-visible:border-brand-tua focus-visible:shadow-[0_0_0_3px_rgb(146_40_230_/_0.2)] ' +
+  'hover:border-tinta focus-visible:outline-none focus-visible:border-brand-tua focus-visible:shadow-[0_0_0_3px_rgb(37_99_235_/_0.2)] ' +
   'disabled:bg-latar disabled:text-tinta-lembut disabled:hover:border-garis-kuat ' +
   'aria-invalid:border-bahaya aria-invalid:focus-visible:shadow-[0_0_0_1px_var(--color-bahaya)]';
 
@@ -19,7 +19,12 @@ function Bidang({ label, keterangan, galat, wajib, className = '', children }) {
     <div className={className}>
       <label htmlFor={id} className="block mb-1.5 text-sm font-semibold text-tinta">
         {label}
-        {wajib && <span className="font-normal text-tinta-lembut"> (wajib)</span>}
+        {/* Bintang cuma penanda visual; pembaca layar sudah tahu dari atribut required. */}
+        {wajib && (
+          <span aria-hidden="true" className="ml-0.5 text-bahaya">
+            *
+          </span>
+        )}
       </label>
       {children({
         id,

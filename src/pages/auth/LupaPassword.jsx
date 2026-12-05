@@ -5,7 +5,7 @@ import KerangkaAkun from '../../components/layouts/KerangkaAkun';
 import { Tombol, Isian, Pesan, TautanTombol, kelasTautan } from '../../components/dasar';
 
 export default function LupaPassword() {
-  const [email, setEmail] = useState('');
+  const [nomor, setNomor] = useState('');
   const [pesan, setPesan] = useState('');
   const [error, setError] = useState('');
   const [memproses, setMemproses] = useState(false);
@@ -15,7 +15,7 @@ export default function LupaPassword() {
     setError('');
     setMemproses(true);
     try {
-      const res = await api.post('/auth/lupa-password', { email });
+      const res = await api.post('/auth/lupa-password', { nomor_telepon: nomor });
       setPesan(res.message);
     } catch (err) {
       setError(err.message);
@@ -27,7 +27,7 @@ export default function LupaPassword() {
   return (
     <KerangkaAkun
       judul="Lupa password"
-      keterangan="Masukkan email akunmu. Kami kirim link untuk membuat password baru ke email itu."
+      keterangan="Link untuk membuat password baru dikirim ke WhatsApp yang kamu pakai saat daftar."
       bawah={
         pesan ? null : (
           <>
@@ -41,7 +41,7 @@ export default function LupaPassword() {
     >
       {pesan ? (
         <div className="grid gap-5">
-          <Pesan nada="sukses" judul="Cek emailmu">
+          <Pesan nada="sukses" judul="Cek WhatsApp-mu">
             {pesan}
           </Pesan>
           <TautanTombol to="/login" varian="kedua" penuh>
@@ -52,12 +52,13 @@ export default function LupaPassword() {
         <form className="grid gap-5" onSubmit={handleSubmit}>
           {error && <Pesan nada="bahaya">{error}</Pesan>}
           <Isian
-            label="Email"
-            type="email"
-            autoComplete="email"
-            placeholder="nama@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            label="Nomor WhatsApp"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="08xxxxxxxxxx"
+            value={nomor}
+            onChange={(e) => setNomor(e.target.value)}
             wajib
           />
           <Tombol type="submit" penuh memuat={memproses} teksMemuat="Mengirim...">

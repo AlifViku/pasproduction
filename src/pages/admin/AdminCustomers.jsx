@@ -1,90 +1,116 @@
-import { MessageSquare } from 'lucide-react';
+import { useState } from 'react';
 import { api } from '../../lib/api';
 import { nomorWa, useMuat } from '../../lib/format';
+import { Isian, Tombol, Dialog, Pesan, LabelStatus, KeadaanMemuat, KeadaanGalat, KeadaanKosong, kelasTombol } from '../../components/dasar';
+import { JudulHalaman, Tabel, BarisKeadaan, sel } from '../../components/admin/Tabel';
 
 export default function AdminCustomers() {
-  const { data, galat, muatUlang } = useMuat(() => api.get('/admin/pelanggan', { per_halaman: 500 }));
-  const users = data?.data || [];
+  const { data, memuat, galat, muatUlang } = useMuat(() => api.get('/admin/pelanggan', { per_halaman: 500 }));
+  const semua = data?.data || [];
+  const [cari, setCari] = useState('');
+  const [target, setTarget] = useState(null);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [galatUbah, setGalatUbah] = useState('');
+
+  const kata = cari.trim().toLowerCase();
+  const tampil = semua.filter(
+    (u) => !kata || [u.nama, u.email, u.nomor_telepon].some((v) => v?.toLowerCase().includes(kata)),
+  );
+
+  const tutup = () => {
+    setTarget(null);
+    setGalatUbah('');
+  };
 
   // Menonaktifkan akun juga mengeluarkan pelanggan itu dari semua perangkat.
-  const handleStatusToggle = async (user) => {
-    const newStatus = user.status === 'active' ? 'inactive' : 'active';
-    const label = newStatus === 'active' ? 'diaktifkan' : 'dinonaktifkan';
-    if (!window.confirm(`Akun ${user.nama} akan ${label}. Lanjutkan?`)) return;
+  const ubahStatus = async () => {
+    setMenyimpan(true);
     try {
-      await api.put(`/admin/pelanggan/${user.id}/status`, { status: newStatus });
+      await api.put(`/admin/pelanggan/${target.id}/status`, { status: target.status === 'active' ? 'inactive' : 'active' });
+      tutup();
       muatUlang();
     } catch (err) {
-      alert(err.message);
+      setGalatUbah(err.message);
+    } finally {
+      setMenyimpan(false);
     }
   };
 
-  return (
-    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-      <div className="p-6 sm:p-8 border-b border-gray-100">
-        <h2 className="text-2xl font-extrabold text-gray-900 tracking-tight">Manajemen Customer</h2>
-        <p className="text-sm text-gray-500 mt-1">Daftar pengguna terdaftar dan akses cepat komunikasi WhatsApp.</p>
-        {galat && <p className="mt-2 text-sm text-red-600" role="alert">{galat}</p>}
-      </div>
-      
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="text-xs text-gray-500 uppercase bg-gray-50/50 border-b border-gray-100">
-            <tr>
-              <th className="px-6 py-4 font-bold">ID Customer</th>
-              <th className="px-6 py-4 font-bold">Informasi Customer</th>
-              <th className="px-6 py-4 font-bold">Alamat</th>
-              <th className="px-6 py-4 font-bold">Status & Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {users.map(user => (
-              <tr key={user.id} className="hover:bg-gray-50/50 transition-colors">
-                <td className="px-6 py-4 font-mono font-bold text-gray-900">{user.id}<div className="text-xs font-sans font-medium text-gray-500">{user.jumlah_pesanan} pesanan</div></td>
-                <td className="px-6 py-4">
-                  <div className="font-bold text-gray-900">{user.nama}</div>
-                  <div className="text-xs text-gray-500">{user.email}</div>
-                  <div className="text-xs font-mono font-semibold text-emerald-600 mt-0.5">{user.nomor_telepon}</div>
-                </td>
-                <td className="px-6 py-4 text-gray-600 max-w-xs truncate" title={user.alamat}>
-                  {user.alamat || '-'}
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${user.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
-                      {user.status === 'active' ? 'Aktif' : 'Nonaktif'}
-                    </span>
-                    
-                    {user.nomor_telepon && (
-                      <a
-                        href={`https://wa.me/${nomorWa(user.nomor_telepon)}?text=${encodeURIComponent(`Halo Kak ${user.nama}, salam dari tim PAS Production!`)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-xl transition-colors shadow-sm"
-                        title="Chat via WhatsApp"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" /> Chat WA
-                      </a>
-                    )}
+  const nonaktifkan = target?.status === 'active';
 
-                    <button
-                      onClick={() => handleStatusToggle(user)}
-                      className="text-xs font-semibold text-gray-500 hover:text-gray-900 hover:underline px-2 py-1"
-                    >
-                      Ubah Status
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {data && users.length === 0 && (
-              <tr>
-                <td colSpan="4" className="px-6 py-12 text-center text-gray-400 font-medium">Belum ada data customer.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+  return (
+    <>
+      <JudulHalaman judul="Pelanggan" />
+
+      <Isian label="Cari nama, email, atau nomor" type="search" value={cari} onChange={(e) => setCari(e.target.value)} className="mb-4 max-w-md" />
+
+      <Tabel kepala={['Nama', 'WhatsApp', 'Alamat', { teks: 'Pesanan', kanan: true }, 'Status', '']}>
+        {memuat && !data ? (
+          <BarisKeadaan kolom={6}>
+            <KeadaanMemuat teks="Memuat pelanggan..." />
+          </BarisKeadaan>
+        ) : galat ? (
+          <BarisKeadaan kolom={6}>
+            <KeadaanGalat pesan={galat} onCobaLagi={muatUlang} />
+          </BarisKeadaan>
+        ) : tampil.length === 0 ? (
+          <BarisKeadaan kolom={6}>
+            <KeadaanKosong judul={semua.length === 0 ? 'Belum ada pelanggan' : 'Tidak ada yang cocok'} />
+          </BarisKeadaan>
+        ) : (
+          tampil.map((u) => (
+            <tr key={u.id}>
+              <td className={`${sel} min-w-44`}>
+                <p className="font-semibold">{u.nama}</p>
+                <p className="text-sm text-tinta-lembut">{u.email}</p>
+              </td>
+              <td className={`${sel} whitespace-nowrap`}>
+                {u.nomor_telepon ? (
+                  <a
+                    href={`https://wa.me/${nomorWa(u.nomor_telepon)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="angka font-medium text-brand-tua underline underline-offset-4 hover:decoration-2"
+                  >
+                    {u.nomor_telepon}
+                  </a>
+                ) : (
+                  <span className="text-tinta-lembut">Belum diisi</span>
+                )}
+              </td>
+              <td className={`${sel} min-w-48 max-w-xs text-tinta-lembut`}>{u.alamat || 'Belum diisi'}</td>
+              <td className={`${sel} angka text-right`}>{u.jumlah_pesanan}</td>
+              <td className={sel}>
+                <LabelStatus status={u.status === 'active' ? 'Aktif' : 'Nonaktif'} />
+              </td>
+              <td className={`${sel} text-right`}>
+                <button type="button" onClick={() => setTarget(u)} className={kelasTombol({ varian: 'teks', className: 'whitespace-nowrap' })}>
+                  {u.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
+                </button>
+              </td>
+            </tr>
+          ))
+        )}
+      </Tabel>
+
+      <Dialog
+        terbuka={!!target}
+        onTutup={tutup}
+        judul={`${nonaktifkan ? 'Nonaktifkan' : 'Aktifkan'} akun ${target?.nama ?? ''}?`}
+        keterangan={nonaktifkan ? 'Pelanggan langsung keluar dan tidak bisa masuk lagi.' : 'Pelanggan bisa masuk lagi.'}
+        aksi={
+          <>
+            <Tombol varian="kedua" onClick={tutup}>
+              Kembali
+            </Tombol>
+            <Tombol varian={nonaktifkan ? 'bahaya' : 'utama'} memuat={menyimpan} teksMemuat="Menyimpan..." onClick={ubahStatus}>
+              {nonaktifkan ? 'Ya, nonaktifkan' : 'Ya, aktifkan'}
+            </Tombol>
+          </>
+        }
+      >
+        {galatUbah && <Pesan nada="bahaya">{galatUbah}</Pesan>}
+      </Dialog>
+    </>
   );
 }

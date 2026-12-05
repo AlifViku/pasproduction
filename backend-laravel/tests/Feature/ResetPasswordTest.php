@@ -3,55 +3,45 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class ResetPasswordTest extends TestCase
 {
-    use RefreshDatabase;
+    use BantuanTes, RefreshDatabase;
 
-    public function test_link_reset_dikirim_dan_mengarah_ke_frontend(): void
+    public function test_link_reset_dikirim_lewat_whatsapp_ke_nomor_terdaftar(): void
     {
-        Notification::fake();
-        $user = User::factory()->create(['email' => 'rina@contoh.test']);
+        $this->aktifkanFonnte();
+        Http::fake(['api.fonnte.com/*' => Http::response(['status' => true])]);
+        User::factory()->create(['email' => 'rina@contoh.test', 'nomor_telepon' => '081234567890']);
 
-        $this->postJson('/api/auth/lupa-password', ['email' => 'rina@contoh.test'])->assertOk();
+        // Nomor boleh ditulis dengan awalan lain dari yang tersimpan.
+        $this->postJson('/api/auth/lupa-password', ['nomor_telepon' => '+62 812-3456-7890'])->assertOk();
 
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notif) use ($user) {
-            $mail = $notif->toMail($user);
-
-            return str_starts_with($mail->actionUrl, config('app.frontend_url').'/reset-password?token=')
-                && $mail->subject === 'Reset password akun PAS Production';
-        });
+        Http::assertSent(fn ($r) => $r['target'] === '6281234567890'
+            && str_contains($r['message'], config('app.frontend_url').'/reset-password?token='));
     }
 
-    public function test_email_tidak_terdaftar_dapat_jawaban_yang_sama(): void
+    public function test_nomor_tidak_terdaftar_dapat_jawaban_yang_sama(): void
     {
-        Notification::fake();
+        $this->aktifkanFonnte();
+        Http::fake();
 
-        $this->postJson('/api/auth/lupa-password', ['email' => 'nggakada@contoh.test'])
+        $this->postJson('/api/auth/lupa-password', ['nomor_telepon' => '089999000111'])
             ->assertOk()
-            ->assertJsonPath('message', 'Kalau email itu terdaftar, link reset password sudah dikirim. Cek kotak masuk atau folder spam.');
+            ->assertJsonPath('message', 'Kalau nomor itu terdaftar, link reset password sudah dikirim ke WhatsApp-nya.');
 
-        Notification::assertNothingSent();
+        Http::assertNothingSent();
     }
 
     public function test_reset_dengan_token_valid_mengganti_password_dan_mencabut_token_lama(): void
     {
-        Notification::fake();
         $user = User::factory()->create(['email' => 'rina@contoh.test', 'password' => 'lama12345']);
         $user->createToken('spa');
-
-        $this->postJson('/api/auth/lupa-password', ['email' => 'rina@contoh.test']);
-
-        $token = null;
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notif) use (&$token) {
-            $token = $notif->token;
-
-            return true;
-        });
+        $token = Password::broker()->createToken($user);
 
         $this->postJson('/api/auth/reset-password', [
             'token' => $token,

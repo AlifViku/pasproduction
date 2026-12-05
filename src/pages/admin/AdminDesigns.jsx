@@ -1,48 +1,51 @@
+import { Shirt } from 'lucide-react';
 import { api, urlAset } from '../../lib/api';
 import { tanggal, useMuat } from '../../lib/format';
+import { KeadaanMemuat, KeadaanGalat, KeadaanKosong } from '../../components/dasar';
+import { JudulHalaman } from '../../components/admin/Tabel';
 
+const LENGAN = { short: 'Lengan pendek', long: 'Lengan panjang' };
+
+// Hanya desain final (sudah dipesan); draft tetap milik pribadi pelanggan.
 export default function AdminDesigns() {
-  const { data } = useMuat(() => api.get('/admin/desain', { per_halaman: 100 }));
-  const designs = data?.data || [];
+  const { data, memuat, galat, muatUlang } = useMuat(() => api.get('/admin/desain', { per_halaman: 100 }));
+  const desain = data?.data || [];
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-      <div className="p-6 border-b">
-        <h2 className="text-xl font-bold text-gray-800">Galeri Desain Customer</h2>
-      </div>
-      
-      <div className="p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {designs.map(design => (
-          <div key={design.id} className="border rounded-lg overflow-hidden flex flex-col">
-            <div className="h-40 flex items-center justify-center p-4" style={{ backgroundColor: design.warna_dasar }}>
-              {design.file_logo || design.desain_penuh_depan ? (
-                <img src={urlAset(design.file_logo || design.desain_penuh_depan)} alt="" className="max-h-full max-w-full object-contain" />
-              ) : (
-                <span className="font-bold text-xl drop-shadow-md" style={{ color: design.warna_teks || '#ffffff' }}>
-                  {design.teks_kustom}
-                </span>
-              )}
-            </div>
-            <div className="p-4 bg-gray-50 flex-1 flex flex-col justify-between">
-              <div>
-                <p className="text-sm font-bold text-gray-900">Desain #{design.id}</p>
-                <p className="text-xs text-gray-500">{design.pelanggan?.nama} · {tanggal(design.dibuat_pada)}</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-xs text-gray-500">Warna Dasar:</span>
-                  <div className="w-4 h-4 rounded-full border shadow-sm" style={{ backgroundColor: design.warna_dasar }}></div>
-                </div>
-                {design.teks_kustom && <p className="text-xs text-gray-500 mt-1">Teks: {design.teks_kustom}</p>}
-              </div>
-            </div>
-          </div>
-        ))}
+    <>
+      <JudulHalaman judul="Desain" keterangan="Desain yang sudah dipesan pelanggan." />
 
-        {data && designs.length === 0 && (
-          <div className="col-span-full py-12 text-center text-gray-500">
-            Belum ada desain tersimpan.
-          </div>
-        )}
-      </div>
-    </div>
+      {memuat && !data ? (
+        <KeadaanMemuat />
+      ) : galat ? (
+        <KeadaanGalat pesan={galat} onCobaLagi={muatUlang} />
+      ) : desain.length === 0 ? (
+        <KeadaanKosong judul="Belum ada desain" />
+      ) : (
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {desain.map((d) => {
+            const pratinjau = urlAset(d.pratinjau);
+            return (
+              <li key={d.id} className="overflow-hidden rounded-panel border border-garis bg-permukaan">
+                <div className="flex aspect-square items-center justify-center bg-latar">
+                  {pratinjau ? (
+                    <img src={pratinjau} alt={`Pratinjau ${d.nama || `desain ${d.id}`}`} width="400" height="400" loading="lazy" className="h-full w-full object-contain" />
+                  ) : (
+                    <Shirt className="h-16 w-16 text-tinta-lembut" fill={d.warna_dasar || 'none'} strokeWidth={1.25} aria-hidden="true" />
+                  )}
+                </div>
+                <div className="border-t border-garis p-3">
+                  <p className="truncate font-semibold">{d.nama || `Desain ${d.id}`}</p>
+                  <p className="truncate text-sm text-tinta-lembut">{d.pelanggan?.nama}</p>
+                  <p className="text-sm text-tinta-lembut">
+                    {LENGAN[d.tipe_lengan] ?? d.tipe_lengan} · {tanggal(d.dibuat_pada, { day: 'numeric', month: 'short' })}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }

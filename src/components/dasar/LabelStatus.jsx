@@ -1,7 +1,6 @@
 // Status mengikuti konstanta STATUS di model Pesanan dan Pembayaran (backend).
 const NADA_STATUS = {
   'Menunggu Pembayaran': 'peringatan',
-  'Menunggu Verifikasi': 'peringatan',
   'Pembayaran Diterima': 'netral',
   'Desain Direview': 'netral',
   'Pemotongan Kain': 'netral',
@@ -13,6 +12,11 @@ const NADA_STATUS = {
   Lunas: 'sukses',
   Dibatalkan: 'bahaya',
   Ditolak: 'bahaya',
+  Gagal: 'bahaya',
+  Aktif: 'sukses',
+  Nonaktif: 'bahaya',
+  Terhubung: 'sukses',
+  'Tidak terhubung': 'peringatan',
 };
 
 const KELAS_NADA = {

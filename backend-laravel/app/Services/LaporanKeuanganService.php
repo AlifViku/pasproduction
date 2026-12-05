@@ -19,7 +19,6 @@ class LaporanKeuanganService
         return [
             'total_pendapatan' => (float) (clone $lunas)->sum('nominal_bayar'),
             'total_transaksi_berhasil' => (clone $lunas)->count(),
-            'total_menunggu_verifikasi' => Pembayaran::where('status_pembayaran', 'Menunggu Verifikasi')->count(),
             'total_piutang' => (float) $this->filterTanggal(Pesanan::query(), $dari, $sampai, 'tanggal_pesanan')
                 ->whereNot('status_pesanan', 'Dibatalkan')
                 ->whereHas('pembayaran', fn ($q) => $q->where('status_pembayaran', 'Lunas'))

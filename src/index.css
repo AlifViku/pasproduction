@@ -14,11 +14,11 @@
   --color-garis: #e5e7eb;
   --color-garis-kuat: #878ca0;
 
-  /* Warna brand ungu-indigo, keputusan pemilik. Lihat DESIGN.md bagian Warna. */
-  --color-brand: #9228e6;
-  --color-brand-tua: #7c1fd1;
-  --color-brand-akhir: #4f46e5;
-  --color-brand-muda: #f5f3ff;
+  /* Warna brand biru, keputusan pemilik (sebelumnya ungu). Lihat DESIGN.md bagian Warna. */
+  --color-brand: #2563eb;
+  --color-brand-tua: #1d4ed8;
+  --color-brand-akhir: #1e40af;
+  --color-brand-muda: #eff6ff;
 
   --color-bahaya: #b42318;
   --color-bahaya-latar: #fdf3f2;
@@ -31,13 +31,6 @@
   --radius-panel: 8px;
 
   --shadow-melayang: 0 12px 32px -8px rgb(20 20 20 / 0.25);
-
-  /* Skala lama, masih dipakai halaman yang belum diredesain. Ganti ke token di atas di Fase 7-8. */
-  --color-brand-50: #f5f3ff;
-  --color-brand-100: #ede9fe;
-  --color-brand-500: #aa3bff;
-  --color-brand-600: #9228e6;
-  --color-brand-900: #4c1d95;
 }
 
 @layer base {
@@ -124,17 +117,17 @@
     background-image: linear-gradient(135deg, var(--color-brand), var(--color-brand-akhir));
   }
 
-  /* Teks gradient versi terang untuk di atas hero gelap (warna tampilan awal). Ujung tergelap #C084FC 6,8:1 di #0F172A. */
+  /* Teks gradient versi terang untuk di atas hero gelap (warna tampilan awal). Ujung tergelap #60A5FA 7:1 di #0F172A. */
   .teks-brand-terang {
-    background-image: linear-gradient(90deg, #c084fc, #e879f9, #60a5fa);
+    background-image: linear-gradient(90deg, #93c5fd, #60a5fa, #93c5fd);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
 
-  /* Teks gradient, hanya untuk judul besar (minimal 24px tebal): ujung ungunya 4,1:1, cukup untuk teks besar. */
+  /* Teks gradient, hanya untuk judul besar (minimal 24px tebal): ujung birunya 3,5:1, cukup untuk teks besar. */
   .teks-brand {
-    background-image: linear-gradient(135deg, #aa3bff, var(--color-brand-akhir));
+    background-image: linear-gradient(135deg, #3b82f6, var(--color-brand-akhir));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -150,32 +143,4 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Kelas lama, masih dipakai halaman yang belum diredesain. Hapus di Fase 8. */
-.glass-card {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
-}
-
-.text-gradient {
-  background: linear-gradient(135deg, #aa3bff, #4f46e5);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.bg-gradient-brand {
-  background: linear-gradient(135deg, #aa3bff, #4f46e5);
-}
-
-.hover-lift {
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.hover-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px -5px rgba(170, 59, 255, 0.2);
 }

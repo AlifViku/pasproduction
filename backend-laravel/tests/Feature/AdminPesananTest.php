@@ -152,4 +152,24 @@ class AdminPesananTest extends TestCase
 
         $this->sebagai($this->admin())->getJson('/api/admin/pelanggan?status=inactive')->assertJsonCount(1, 'data');
     }
+
+    public function test_admin_isi_resi_dan_pelanggan_melihatnya(): void
+    {
+        $budi = $this->pelanggan();
+        $pesanan = $this->buatPesanan($budi);
+
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('nomor_resi');
+
+        $this->sebagai($budi)->postJson("/api/pesanan/{$pesanan->id}/bayar", ['skema' => 'lunas']);
+        $this->sebagai($this->admin())->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'JNE123'])
+            ->assertOk()
+            ->assertJsonPath('data.kurir', 'JNE')
+            ->assertJsonPath('data.nomor_resi', 'JNE123');
+
+        $this->sebagai($budi)->getJson("/api/pesanan/{$pesanan->id}")->assertJsonPath('data.nomor_resi', 'JNE123');
+        $this->assertNotNull($pesanan->fresh()->dikirim_pada);
+        $this->sebagai($budi)->putJson("/api/admin/pesanan/{$pesanan->id}/pengiriman", ['kurir' => 'JNE', 'nomor_resi' => 'X'])->assertForbidden();
+    }
 }

@@ -75,7 +75,14 @@ export default function Register() {
           {...atribut('password')}
         />
         <Isian label="Ulangi password" type="password" autoComplete="new-password" wajib {...atribut('password_confirmation')} />
-        <IsianPanjang label="Alamat" autoComplete="street-address" rows={3} className="sm:col-span-2" wajib {...atribut('alamat')} />
+        <IsianPanjang
+          label="Alamat"
+          autoComplete="street-address"
+          rows={3}
+          className="sm:col-span-2"
+          wajib
+          {...atribut('alamat')}
+        />
         <Tombol type="submit" penuh memuat={memproses} teksMemuat="Membuat akun..." className="sm:col-span-2">
           Buat akun
         </Tombol>

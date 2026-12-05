@@ -40,7 +40,7 @@ class AdminHargaTest extends TestCase
     public function test_rentang_yang_bertabrakan_ditolak(): void
     {
         $this->sebagai($this->admin())->postJson('/api/admin/harga', $this->barisHarga([
-            'jenis_sablon' => 'Sablon Plastisol',
+            'jenis_sablon' => 'Plastisol',
             'min_kuantitas' => 50,
             'maks_kuantitas' => 60,
         ]))
@@ -53,7 +53,7 @@ class AdminHargaTest extends TestCase
         $tier = HargaProduk::where('produk_id', $this->pendek->id)->where('min_kuantitas', 24)->first();
 
         $this->sebagai($this->admin())->putJson("/api/admin/harga/{$tier->id}", $this->barisHarga([
-            'jenis_sablon' => 'Sablon Plastisol',
+            'jenis_sablon' => 'Plastisol',
             'min_kuantitas' => 24,
             'maks_kuantitas' => 100,
             'harga_satuan' => 64000,

@@ -17,6 +17,8 @@ class DesainResource extends JsonResource
             'id' => $this->id,
             'pelanggan_id' => $this->pelanggan_id,
             'pelanggan' => new UserResource($this->whenLoaded('pelanggan')),
+            'status' => $this->status,
+            'nama' => $this->nama,
             'warna_dasar' => $this->warna_dasar,
             'tipe_lengan' => $this->tipe_lengan,
             ...collect(Desain3D::KOLOM_FILE)->mapWithKeys(fn ($kolom) => [$kolom => $url($this->{$kolom})])->all(),

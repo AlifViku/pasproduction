@@ -29,4 +29,14 @@ class DesainService
 
         return $desain;
     }
+
+    public function hapus(Desain3D $desain): void
+    {
+        foreach (Desain3D::KOLOM_FILE as $kolom) {
+            if ($desain->{$kolom}) {
+                Storage::disk('public')->delete($desain->{$kolom});
+            }
+        }
+        $desain->delete();
+    }
 }

@@ -27,18 +27,20 @@ Tampilannya harus terasa seperti meja kerja konveksi: kain, tinta sablon, jahita
 - **Landing:** halaman pemasaran konveksi untuk calon pemesan kaos custom (komunitas, kantor, acara), gaya tipografis terang dengan aksen gradient ungu-indigo. Dial **ENERGY 2 / RHYTHM 3 / MOTION 2**.
 - **Akun, alur customer, panel admin:** aplikasi kerja untuk customer dan admin konveksi, terang dan tenang, ungu hanya di aksi utama. Dial **ENERGY 1 / RHYTHM 1 / MOTION 1**.
 
-Alasan: landing perlu menyapa dan setiap bagiannya punya isi berbeda, jadi komposisinya boleh bervariasi. Di dalam aplikasi orang sedang bekerja (mengisi pesanan, memverifikasi bayar), jadi tampilannya harus bisa ditebak dan geraknya cuma hover.
+Alasan: landing perlu menyapa dan setiap bagiannya punya isi berbeda, jadi komposisinya boleh bervariasi. Di dalam aplikasi orang sedang bekerja (mengisi pesanan, memajukan tahap produksi), jadi tampilannya harus bisa ditebak dan geraknya cuma hover.
 
 ## Warna
+
+**Keputusan pemilik (5 Desember 2026, terbaru):** warna brand diganti dari ungu-indigo ke **biru**. Semua token `brand-*` di `src/index.css` sudah biru; kata "ungu" di bagian lain dokumen ini merujuk ke warna lama.
 
 Netral tidak dihitung sebagai warna inti. Palet inti: ungu-indigo brand plus netral abu kebiruan; warna status hanya untuk status.
 
 | Token | Hex | Dipakai untuk | Alasan |
 |---|---|---|---|
-| `brand` ke `brand-akhir` | `#9228E6` ke `#4F46E5` | gradient tombol utama, blok penutup landing (`.latar-brand`) | warna brand pilihan pemilik; teks putih 5,7:1 sampai 6,3:1 di sepanjang gradient |
-| `#AA3BFF` ke `brand-akhir` | | teks gradient (`.teks-brand`), hanya judul besar dan logo 20px tebal | ungu asli brand; 4,1:1 di latar, cukup untuk teks besar saja |
-| `brand-tua` | `#7C1FD1` | tautan, tombol bergaris, cincin fokus | 7:1 di putih, ungu yang aman untuk teks kecil |
-| `brand-muda` | `#F5F3FF` | hover tombol bergaris | tint tipis, teks `brand-tua` tetap 6,4:1 |
+| `brand` ke `brand-akhir` | `#2563EB` ke `#1E40AF` | gradient tombol utama, blok penutup landing (`.latar-brand`) | warna brand pilihan pemilik; teks putih 5,2:1 sampai 8,7:1 di sepanjang gradient |
+| `#3B82F6` ke `brand-akhir` | | teks gradient (`.teks-brand`), hanya judul besar dan logo 20px tebal | biru terang brand; 3,5:1 di latar, cukup untuk teks besar saja |
+| `brand-tua` | `#1D4ED8` | tautan, tombol bergaris, cincin fokus | 6,7:1 di putih, biru yang aman untuk teks kecil |
+| `brand-muda` | `#EFF6FF` | hover tombol bergaris | tint tipis, teks `brand-tua` tetap 6,2:1 |
 | `latar` | `#F8F8FA` | latar halaman | putih sedikit dingin supaya serasi dengan ungu |
 | `permukaan` | `#FFFFFF` | panel, input, dialog | memisahkan area kerja dari latar tanpa perlu bayangan |
 | `tinta` | `#0F172A` | teks utama | slate sangat gelap, kontras tinggi dan serasi dengan ungu |
@@ -112,7 +114,15 @@ Sementara: ikon kaos + tulisan "PAS Production" (komponen `Logo`), tanpa kotak a
 ## Teks
 
 - Bahasa Indonesia, sapaan "kamu", nada santai tapi jelas.
-- Tombol menyebut aksinya: "Simpan desain", "Bayar DP 50%", "Kirim bukti transfer". Bukan "Mulai" atau "Pelajari lebih lanjut".
+- Tombol menyebut aksinya: "Simpan desain", "Bayar DP 50%", "Kirim pengingat". Bukan "Mulai" atau "Pelajari lebih lanjut".
 - Tidak ada tanda pisah panjang (em dash). Pakai koma, titik, titik dua, atau kurung.
 - Tidak ada emoji di tampilan.
 - Tidak ada angka, testimoni, atau klaim yang tidak bisa dibuktikan.
+
+## Panel admin (Fase 8)
+
+- Sidebar putih di kiri (desktop), bar atas + menu lipat di HP. Menu aktif: latar `brand-muda` + huruf tebal.
+- Data tampil di tabel bergaris (`components/admin/Tabel.jsx`), tanpa kartu berbayang. Tabel digulir di dalam bingkainya sendiri di HP.
+- Daftar dibuat ringkas; rincian pesanan ada di halaman detail (`/admin/orders/:id`, `/status/:id`), bukan baris yang dibuka-tutup.
+- Garis tahap produksi (`GarisTahap`) hanya penanda visual; nama tahap selalu tertulis di sebelahnya.
+- Pelunasan hanya lewat payment gateway. Admin tidak memverifikasi transfer, cukup mengirim pengingat dari menu Tagihan.

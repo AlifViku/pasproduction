@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\PembayaranController;
 use App\Http\Controllers\Api\PesananController;
 use App\Http\Controllers\Api\ProfilController;
 use App\Http\Controllers\Api\ResetPasswordController;
+use App\Http\Controllers\Api\WebhookSolosmartpayController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
@@ -20,6 +21,9 @@ Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
 
 Route::get('katalog', [KatalogController::class, 'index']);
 
+// Dipanggil server Solosmartpay, bukan oleh browser. Keamanannya dari tanda tangan HMAC, bukan token login.
+Route::post('webhook/solosmartpay', WebhookSolosmartpayController::class)->middleware('throttle:120,1');
+
 Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
     Route::post('auth/logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);
@@ -27,7 +31,6 @@ Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
     Route::put('profil', [ProfilController::class, 'update']);
     Route::put('profil/password', [ProfilController::class, 'gantiPassword']);
 
-    Route::get('pembayaran/{pembayaran}/bukti', [PembayaranController::class, 'bukti']);
     Route::post('ai/gemini', [AiController::class, 'gemini'])->middleware('throttle:20,1');
 
     Route::middleware('role:customer')->group(function () {
@@ -35,14 +38,15 @@ Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
         Route::post('desain', [DesainController::class, 'store']);
         Route::get('desain/{desain}', [DesainController::class, 'show']);
         Route::post('desain/{desain}', [DesainController::class, 'update']);
+        Route::delete('desain/{desain}', [DesainController::class, 'destroy']);
 
         Route::get('pesanan', [PesananController::class, 'index']);
         Route::post('pesanan', [PesananController::class, 'store']);
         Route::get('pesanan/{pesanan}', [PesananController::class, 'show']);
         Route::post('pesanan/{pesanan}/batal', [PesananController::class, 'batal']);
         Route::post('pesanan/{pesanan}/bayar', [PembayaranController::class, 'bayar']);
-        Route::post('pesanan/{pesanan}/bukti-pelunasan', [PembayaranController::class, 'unggahBukti']);
-        Route::get('info-rekening', [PembayaranController::class, 'infoRekening']);
+        Route::get('pembayaran/{pembayaran}', [PembayaranController::class, 'status']);
+        Route::get('metode-bayar', [PembayaranController::class, 'metode']);
     });
 
     Route::prefix('admin')->middleware('role:admin')->group(function () {
@@ -52,9 +56,9 @@ Route::middleware(['auth:sanctum', 'aktif'])->group(function () {
         Route::get('pesanan/{pesanan}', [Admin\PesananController::class, 'show']);
         Route::put('pesanan/{pesanan}/status', [Admin\PesananController::class, 'updateStatus']);
         Route::post('pesanan/{pesanan}/pengingat-pelunasan', [Admin\PesananController::class, 'pengingatPelunasan']);
+        Route::put('pesanan/{pesanan}/pengiriman', [Admin\PesananController::class, 'pengiriman']);
 
         Route::get('pembayaran', [Admin\PembayaranController::class, 'index']);
-        Route::put('pembayaran/{pembayaran}/verifikasi', [Admin\PembayaranController::class, 'verifikasi']);
 
         Route::get('pelanggan', [Admin\PelangganController::class, 'index']);
         Route::put('pelanggan/{pelanggan}/status', [Admin\PelangganController::class, 'updateStatus']);

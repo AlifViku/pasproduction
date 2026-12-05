@@ -8,3 +8,4 @@ export { KeadaanKosong, KeadaanMemuat, KeadaanGalat } from './Keadaan';
 export { default as Dialog } from './Dialog';
 export { default as Logo } from './Logo';
 export { default as Muncul } from './Muncul';
+export { default as GarisTahap, alurProduksi } from './GarisTahap';

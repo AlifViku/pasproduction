@@ -11,7 +11,6 @@ class PengaturanSistem extends Model
     public const PREFERENSI_BAWAAN = [
         'pelanggan_pesanan_baru' => true,
         'admin_pesanan_baru' => true,
-        'admin_bukti_pelunasan' => true,
         'pelanggan_pembayaran' => true,
         'pelanggan_status' => true,
     ];
@@ -23,7 +22,6 @@ class PengaturanSistem extends Model
         'gemini_api_key',
         'gemini_model',
         'preferensi_notifikasi',
-        'info_rekening',
     ];
 
     protected $hidden = ['fonnte_token', 'gemini_api_key'];

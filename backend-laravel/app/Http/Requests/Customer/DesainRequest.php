@@ -25,6 +25,8 @@ class DesainRequest extends FormRequest
         return [
             'warna_dasar' => [$wajib, 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'tipe_lengan' => ['sometimes', 'in:short,long'],
+            'status' => ['sometimes', 'in:draf,final'],
+            'nama' => ['nullable', 'string', 'max:60'],
             ...collect(Desain3D::KOLOM_FILE)->mapWithKeys(fn ($k) => [$k => $file, "hapus_{$k}" => ['sometimes', 'boolean']])->all(),
             'posisi_decal' => ['nullable', 'array', 'size:3'],
             'posisi_decal.*' => ['numeric'],
@@ -45,6 +47,8 @@ class DesainRequest extends FormRequest
             'pola_belakang' => 'pola belakang',
             'desain_penuh_depan' => 'desain depan',
             'desain_penuh_belakang' => 'desain belakang',
+            'pratinjau' => 'pratinjau',
+            'nama' => 'nama draft',
             'teks_kustom' => 'teks',
             'warna_teks' => 'warna teks',
         ];

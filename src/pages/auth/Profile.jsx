@@ -1,84 +1,148 @@
 import { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import { api } from '../../lib/api';
+import { Panel, Isian, IsianPanjang, Tombol, Pesan } from '../../components/dasar';
 
-export default function Profile() {
-  const currentUser = useStore(state => state.currentUser);
-  const perbaruiUser = useStore(state => state.perbaruiUser);
+const SANDI_KOSONG = { password_lama: '', password: '', password_confirmation: '' };
 
-  const [formData, setFormData] = useState({
-    nama: currentUser?.nama || '',
-    nomor_telepon: currentUser?.nomor_telepon || '',
-    alamat: currentUser?.alamat || '',
+// Profil dan password memakai endpoint terpisah di backend, jadi formnya juga dipisah.
+function FormProfil({ user, onTersimpan }) {
+  const [isian, setIsian] = useState({
+    nama: user.nama || '',
+    nomor_telepon: user.nomor_telepon || '',
+    alamat: user.alamat || '',
   });
-  const [sandi, setSandi] = useState({ password_lama: '', password: '', password_confirmation: '' });
   const [memproses, setMemproses] = useState(false);
+  const [hasil, setHasil] = useState(null);
 
-  // Password hanya dikirim kalau diisi; profil dan password memakai endpoint terpisah di backend.
-  const handleSubmit = async (e) => {
+  const ubah = (e) => setIsian({ ...isian, [e.target.name]: e.target.value });
+
+  const simpan = async (e) => {
     e.preventDefault();
     setMemproses(true);
+    setHasil(null);
     try {
-      const res = await api.put('/profil', formData);
-      perbaruiUser(res.data);
-      if (sandi.password) {
-        await api.put('/profil/password', sandi);
-        setSandi({ password_lama: '', password: '', password_confirmation: '' });
-      }
-      alert(sandi.password ? 'Profil dan password berhasil diperbarui.' : 'Profil berhasil diperbarui.');
+      const res = await api.put('/profil', isian);
+      onTersimpan(res.data);
+      setHasil({ nada: 'sukses', teks: 'Profil tersimpan.' });
     } catch (err) {
-      alert(err.message);
+      setHasil({ nada: 'bahaya', teks: err.message });
     } finally {
       setMemproses(false);
     }
   };
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
-  const handleSandi = (e) => setSandi({ ...sandi, [e.target.name]: e.target.value });
+  return (
+    <Panel judul="Data diri">
+      <form onSubmit={simpan} className="grid gap-5 sm:grid-cols-2">
+        <Isian label="Nama lengkap" name="nama" wajib value={isian.nama} onChange={ubah} autoComplete="name" />
+        <Isian label="Email" type="email" value={user.email} disabled keterangan="Email tidak bisa diubah." />
+        <Isian
+          label="Nomor WhatsApp"
+          name="nomor_telepon"
+          type="tel"
+          wajib
+          value={isian.nomor_telepon}
+          onChange={ubah}
+          autoComplete="tel"
+          keterangan="Kabar pesanan dikirim ke nomor ini."
+        />
+        <IsianPanjang label="Alamat pengiriman" name="alamat" rows={3} value={isian.alamat} onChange={ubah} autoComplete="street-address" className="sm:col-span-2" />
+        {hasil && (
+          <Pesan nada={hasil.nada} className="sm:col-span-2">
+            {hasil.teks}
+          </Pesan>
+        )}
+        <div className="sm:col-span-2 flex justify-end">
+          <Tombol type="submit" memuat={memproses} teksMemuat="Menyimpan...">
+            Simpan profil
+          </Tombol>
+        </div>
+      </form>
+    </Panel>
+  );
+}
 
-  if (!currentUser) return <div className="p-8">Harap login terlebih dahulu.</div>;
+function FormSandi() {
+  const [sandi, setSandi] = useState(SANDI_KOSONG);
+  const [memproses, setMemproses] = useState(false);
+  const [hasil, setHasil] = useState(null);
+
+  const ubah = (e) => setSandi({ ...sandi, [e.target.name]: e.target.value });
+
+  const simpan = async (e) => {
+    e.preventDefault();
+    setMemproses(true);
+    setHasil(null);
+    try {
+      await api.put('/profil/password', sandi);
+      setSandi(SANDI_KOSONG);
+      setHasil({ nada: 'sukses', teks: 'Password diganti.' });
+    } catch (err) {
+      setHasil({ nada: 'bahaya', teks: err.message });
+    } finally {
+      setMemproses(false);
+    }
+  };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12">
-      <div className="bg-white rounded-2xl shadow-sm border p-8">
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">Kelola Profil</h2>
-        <form className="space-y-6" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Nama Lengkap</label>
-              <input type="text" name="nama" required value={formData.nama} onChange={handleChange} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Email (Tidak bisa diubah)</label>
-              <input type="email" value={currentUser.email} disabled className="mt-1 block w-full px-3 py-2 border border-gray-200 bg-gray-50 rounded-md sm:text-sm text-gray-500" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">No. WhatsApp</label>
-              <input type="text" name="nomor_telepon" required value={formData.nomor_telepon} onChange={handleChange} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Password Lama</label>
-              <input type="password" name="password_lama" value={sandi.password_lama} onChange={handleSandi} required={!!sandi.password} autoComplete="current-password" className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" placeholder="Isi kalau mau ganti password" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Password Baru</label>
-              <input type="password" name="password" value={sandi.password} onChange={handleSandi} minLength={8} autoComplete="new-password" className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Ulangi Password Baru</label>
-              <input type="password" name="password_confirmation" value={sandi.password_confirmation} onChange={handleSandi} required={!!sandi.password} autoComplete="new-password" className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-sm font-medium text-gray-700">Alamat Pengiriman</label>
-              <textarea name="alamat" value={formData.alamat} onChange={handleChange} rows={3} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-[#aa3bff] focus:border-[#aa3bff] sm:text-sm" />
-            </div>
-          </div>
-          <div className="flex justify-end">
-            <button type="submit" disabled={memproses} className="py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-[#aa3bff] hover:bg-[#9228e6] disabled:opacity-60">
-              {memproses ? 'Menyimpan...' : 'Simpan Perubahan'}
-            </button>
-          </div>
-        </form>
+    <Panel judul="Ganti password">
+      <form onSubmit={simpan} className="grid gap-5 sm:grid-cols-2">
+        <Isian
+          label="Password lama"
+          name="password_lama"
+          type="password"
+          wajib
+          value={sandi.password_lama}
+          onChange={ubah}
+          autoComplete="current-password"
+          className="sm:col-span-2 sm:max-w-[calc(50%-0.625rem)]"
+        />
+        <Isian
+          label="Password baru"
+          name="password"
+          type="password"
+          wajib
+          minLength={8}
+          value={sandi.password}
+          onChange={ubah}
+          autoComplete="new-password"
+          keterangan="Minimal 8 karakter."
+        />
+        <Isian
+          label="Ulangi password baru"
+          name="password_confirmation"
+          type="password"
+          wajib
+          value={sandi.password_confirmation}
+          onChange={ubah}
+          autoComplete="new-password"
+        />
+        {hasil && (
+          <Pesan nada={hasil.nada} className="sm:col-span-2">
+            {hasil.teks}
+          </Pesan>
+        )}
+        <div className="sm:col-span-2 flex justify-end">
+          <Tombol type="submit" varian="kedua" memuat={memproses} teksMemuat="Menyimpan...">
+            Ganti password
+          </Tombol>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+export default function Profile() {
+  const currentUser = useStore((s) => s.currentUser);
+  const perbaruiUser = useStore((s) => s.perbaruiUser);
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-8 lg:py-14">
+      <h1 className="text-3xl font-extrabold sm:text-4xl">Profil</h1>
+      <div className="mt-8 space-y-6">
+        <FormProfil user={currentUser} onTersimpan={perbaruiUser} />
+        <FormSandi />
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Helpers\NotifikasiHelper;
+use App\Models\Desain3D;
 use App\Models\Pesanan;
 use App\Models\Produk;
 use App\Models\User;
@@ -46,6 +47,11 @@ class PesananService
                 'catatan' => $data['catatan'] ?? null,
                 'tanggal_pesanan' => now(),
             ]);
+
+            // Draft yang dipesan otomatis jadi final dan terkunci.
+            if ($pesanan->desain_id) {
+                Desain3D::whereKey($pesanan->desain_id)->update(['status' => Desain3D::STATUS_FINAL]);
+            }
 
             foreach ($data['items'] as $item) {
                 $custom = $item['tipe_ukuran'] === 'custom';

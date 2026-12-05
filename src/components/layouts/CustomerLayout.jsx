@@ -11,7 +11,7 @@ const NAV_TAMU = [
 const NAV_CUSTOMER = [
   { nama: 'Dashboard', ke: '/dashboard' },
   { nama: 'Desain 3D', ke: '/design' },
-  { nama: 'Pesan', ke: '/order' },
+  { nama: 'Buat pesanan', ke: '/order' },
   { nama: 'Riwayat pesanan', ke: '/status' },
 ];
 const NAV_ADMIN = [{ nama: 'Panel admin', ke: '/admin' }];
@@ -34,7 +34,7 @@ function TautanNav({ item, onClick, className }) {
     );
   }
   return (
-    <NavLink to={item.ke} end onClick={onClick} className={kelas}>
+    <NavLink to={item.ke} end={item.ke !== '/status'} onClick={onClick} className={kelas}>
       {item.nama}
     </NavLink>
   );
@@ -262,17 +262,6 @@ export default function CustomerLayout() {
       <main id="konten" className="flex-1">
         <Outlet />
       </main>
-
-      <footer className="border-t border-garis">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-8 text-sm text-tinta-lembut sm:px-8">
-          <p>&copy; {new Date().getFullYear()} PAS Production. Konveksi kaos sablon.</p>
-          {!currentUser && (
-            <Link to="/login" className="inline-flex min-h-11 items-center font-semibold text-tinta hover:underline underline-offset-4">
-              Sudah punya akun? Masuk
-            </Link>
-          )}
-        </div>
-      </footer>
     </div>
   );
 }

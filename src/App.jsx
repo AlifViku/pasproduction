@@ -7,6 +7,7 @@ import Home from './pages/customer/Home';
 import Design3D from './pages/customer/Design3D';
 import OrderForm from './pages/customer/OrderForm';
 import OrderStatus from './pages/customer/OrderStatus';
+import DetailPesanan from './pages/customer/DetailPesanan';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminOrders from './pages/admin/AdminOrders';
 import AdminDesigns from './pages/admin/AdminDesigns';
@@ -17,6 +18,7 @@ import AdminPayments from './pages/admin/AdminPayments';
 import AdminOrderStatus from './pages/admin/AdminOrderStatus';
 import AdminDesignPreview from './pages/admin/AdminDesignPreview';
 import AdminFinances from './pages/admin/AdminFinances';
+import AdminDetailPesanan from './pages/admin/AdminDetailPesanan';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import Profile from './pages/auth/Profile';
@@ -26,6 +28,7 @@ import CustomerDashboard from './pages/customer/CustomerDashboard';
 
 // Katalog komponen hanya ada saat development; di build produksi import ini dibuang.
 const KatalogKomponen = import.meta.env.DEV ? lazy(() => import('./pages/dev/KatalogKomponen')) : null;
+const ContohKaos = import.meta.env.DEV ? lazy(() => import('./pages/dev/ContohKaos')) : null;
 
 function WajibMasuk({ role }) {
   const currentUser = useStore(state => state.currentUser);
@@ -59,6 +62,16 @@ function App() {
             }
           />
         )}
+        {ContohKaos && (
+          <Route
+            path="/dev/kaos"
+            element={
+              <Suspense fallback={null}>
+                <ContohKaos />
+              </Suspense>
+            }
+          />
+        )}
 
         {/* Customer Routes */}
         <Route path="/" element={<CustomerLayout />}>
@@ -71,6 +84,7 @@ function App() {
             <Route path="design" element={<Design3D />} />
             <Route path="order" element={<OrderForm />} />
             <Route path="status" element={<OrderStatus />} />
+            <Route path="status/:id" element={<DetailPesanan />} />
             <Route path="preview/:id" element={<AdminDesignPreview />} />
           </Route>
         </Route>
@@ -81,6 +95,7 @@ function App() {
             <Route index element={<AdminDashboard />} />
             <Route path="products" element={<AdminProducts />} />
             <Route path="orders" element={<AdminOrders />} />
+            <Route path="orders/:id" element={<AdminDetailPesanan />} />
             <Route path="orders/preview/:id" element={<AdminDesignPreview />} />
             <Route path="payments" element={<AdminPayments />} />
             <Route path="status" element={<AdminOrderStatus />} />

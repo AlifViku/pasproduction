@@ -99,4 +99,47 @@ class DesainTest extends TestCase
 
         $this->sebagai($budi)->post("/api/admin/desain/{$id}", ['warna_dasar' => '#000000'], ['Accept' => 'application/json'])->assertForbidden();
     }
+
+    public function test_draft_bisa_disimpan_dilanjutkan_dan_dihapus(): void
+    {
+        $budi = $this->pelanggan();
+        $id = $this->sebagai($budi)->post('/api/desain', [
+            'warna_dasar' => '#ffffff',
+            'status' => 'draf',
+            'nama' => 'Kaos angkatan',
+            'pratinjau' => $this->gambar('pratinjau.png'),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.status', 'draf')->json('data.id');
+        $this->sebagai($budi)->postJson('/api/desain', ['warna_dasar' => '#000000']);
+
+        $this->sebagai($budi)->getJson('/api/desain?status=draf')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.nama', 'Kaos angkatan');
+
+        $this->sebagai($budi)->post("/api/desain/{$id}", ['warna_dasar' => '#123456'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.warna_dasar', '#123456');
+
+        $pratinjau = Desain3D::find($id)->pratinjau;
+        $this->sebagai($budi)->deleteJson("/api/desain/{$id}")->assertOk();
+        $this->assertDatabaseMissing('desain_3d', ['id' => $id]);
+        Storage::disk('public')->assertMissing($pratinjau);
+    }
+
+    public function test_draft_yang_dipesan_jadi_final_dan_terkunci(): void
+    {
+        $budi = $this->pelanggan();
+        $id = $this->sebagai($budi)->postJson('/api/desain', ['warna_dasar' => '#ffffff', 'status' => 'draf'])->json('data.id');
+
+        $this->sebagai($budi)->postJson('/api/pesanan', $this->dataPesanan(['desain_id' => $id]))->assertCreated();
+
+        $this->assertSame(Desain3D::STATUS_FINAL, Desain3D::find($id)->status);
+        $this->sebagai($budi)->postJson("/api/desain/{$id}", ['warna_dasar' => '#000000'])->assertStatus(409);
+        $this->sebagai($budi)->deleteJson("/api/desain/{$id}")->assertStatus(409);
+    }
+
+    public function test_draft_orang_lain_tidak_bisa_dihapus_dan_tidak_tampil_di_admin(): void
+    {
+        $id = $this->sebagai($this->pelanggan())->postJson('/api/desain', ['warna_dasar' => '#ffffff', 'status' => 'draf'])->json('data.id');
+
+        $this->sebagai($this->pelanggan())->deleteJson("/api/desain/{$id}")->assertNotFound();
+        $this->sebagai($this->admin())->getJson('/api/admin/desain')->assertOk()->assertJsonCount(0, 'data');
+    }
 }

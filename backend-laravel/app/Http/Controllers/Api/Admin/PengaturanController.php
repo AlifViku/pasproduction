@@ -31,13 +31,12 @@ class PengaturanController extends Controller
             'gemini_api_key' => ['nullable', 'string', 'max:255'],
             'hapus_gemini_api_key' => ['sometimes', 'boolean'],
             'gemini_model' => ['nullable', Rule::in(GeminiService::MODEL)],
-            'info_rekening' => ['nullable', 'string', 'max:1000'],
             'preferensi_notifikasi' => ['sometimes', 'array'],
             'preferensi_notifikasi.*' => ['boolean'],
         ], ['admin_whatsapp_phone.regex' => 'Nomor WhatsApp admin harus diawali 08, 628, atau +628.']);
 
         $pengaturan = PengaturanSistem::aktif();
-        $ubah = collect($data)->only(['admin_whatsapp_phone', 'gemini_model', 'info_rekening'])->all();
+        $ubah = collect($data)->only(['admin_whatsapp_phone', 'gemini_model'])->all();
 
         foreach (['fonnte_token', 'gemini_api_key'] as $rahasia) {
             if (! empty($data[$rahasia])) {
@@ -98,7 +97,6 @@ class PengaturanController extends Controller
             'gemini_api_key_terisi' => (bool) $p->gemini_api_key,
             'gemini_model' => $p->gemini_model,
             'pilihan_model_gemini' => GeminiService::MODEL,
-            'info_rekening' => $p->info_rekening,
             'preferensi_notifikasi' => ($p->preferensi_notifikasi ?? []) + PengaturanSistem::PREFERENSI_BAWAAN,
         ];
     }

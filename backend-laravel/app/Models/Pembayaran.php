@@ -9,7 +9,8 @@ class Pembayaran extends Model
 {
     protected $table = 'pembayaran';
 
-    public const STATUS = ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Lunas', 'Ditolak'];
+    // Gagal: invoice gateway kedaluwarsa, dibatalkan, atau gagal dibuat. Pelanggan tinggal membuat pembayaran baru.
+    public const STATUS = ['Menunggu Pembayaran', 'Lunas', 'Ditolak', 'Gagal'];
 
     protected $attributes = [
         'status_pembayaran' => 'Menunggu Pembayaran',
@@ -24,11 +25,10 @@ class Pembayaran extends Model
         'kanal_pembayaran',
         'payment_gateway',
         'referensi_gateway',
+        'url_bayar',
         'nominal_bayar',
         'sisa_tagihan',
         'status_pembayaran',
-        'bukti_transfer',
-        'catatan_verifikasi',
         'tanggal_bayar',
     ];
 

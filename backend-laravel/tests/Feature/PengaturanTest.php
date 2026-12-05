@@ -67,11 +67,4 @@ class PengaturanTest extends TestCase
 
         $this->sebagai($this->admin())->getJson('/api/admin/notifikasi')->assertJsonCount(2, 'data');
     }
-
-    public function test_info_rekening_tampil_ke_pelanggan(): void
-    {
-        $this->sebagai($this->admin())->putJson('/api/admin/pengaturan', ['info_rekening' => 'BCA 000 a.n. Contoh']);
-
-        $this->sebagai($this->pelanggan())->getJson('/api/info-rekening')->assertJsonPath('info_rekening', 'BCA 000 a.n. Contoh');
-    }
 }

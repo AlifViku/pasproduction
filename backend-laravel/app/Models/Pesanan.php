@@ -41,6 +41,9 @@ class Pesanan extends Model
         'catatan',
         'status_pesanan',
         'tanggal_pesanan',
+        'kurir',
+        'nomor_resi',
+        'dikirim_pada',
     ];
 
     protected function casts(): array
@@ -48,6 +51,7 @@ class Pesanan extends Model
         return [
             'total_harga' => 'decimal:2',
             'tanggal_pesanan' => 'datetime',
+            'dikirim_pada' => 'datetime',
         ];
     }
 
