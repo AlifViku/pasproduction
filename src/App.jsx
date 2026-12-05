@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import CustomerLayout from './components/layouts/CustomerLayout';
@@ -24,6 +24,9 @@ import LupaPassword from './pages/auth/LupaPassword';
 import ResetPassword from './pages/auth/ResetPassword';
 import CustomerDashboard from './pages/customer/CustomerDashboard';
 
+// Katalog komponen hanya ada saat development; di build produksi import ini dibuang.
+const KatalogKomponen = import.meta.env.DEV ? lazy(() => import('./pages/dev/KatalogKomponen')) : null;
+
 function WajibMasuk({ role }) {
   const currentUser = useStore(state => state.currentUser);
   if (!currentUser) return <Navigate to="/login" replace />;
@@ -46,6 +49,16 @@ function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/lupa-password" element={<LupaPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        {KatalogKomponen && (
+          <Route
+            path="/dev/komponen"
+            element={
+              <Suspense fallback={null}>
+                <KatalogKomponen />
+              </Suspense>
+            }
+          />
+        )}
 
         {/* Customer Routes */}
         <Route path="/" element={<CustomerLayout />}>

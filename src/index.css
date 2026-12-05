@@ -1,8 +1,38 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+@import "@fontsource-variable/plus-jakarta-sans/wght.css";
 @import "tailwindcss";
 
+/* Token desain. Alasan tiap nilai ada di DESIGN.md. */
 @theme {
-  --font-sans: 'Plus Jakarta Sans', sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-latar: #f8f8fa;
+  --color-permukaan: #ffffff;
+  --color-tinta: #0f172a;
+  --color-tinta-hover: #1e293b;
+  --color-tinta-lembut: #475569;
+  --color-tinta-redup: #5b6478;
+  --color-garis: #e5e7eb;
+  --color-garis-kuat: #878ca0;
+
+  /* Warna brand ungu-indigo, keputusan pemilik. Lihat DESIGN.md bagian Warna. */
+  --color-brand: #9228e6;
+  --color-brand-tua: #7c1fd1;
+  --color-brand-akhir: #4f46e5;
+  --color-brand-muda: #f5f3ff;
+
+  --color-bahaya: #b42318;
+  --color-bahaya-latar: #fdf3f2;
+  --color-sukses: #1e6b3a;
+  --color-sukses-latar: #f1f7f3;
+  --color-peringatan: #7a4d00;
+  --color-peringatan-latar: #fbf5ea;
+
+  --radius-tombol: 4px;
+  --radius-panel: 8px;
+
+  --shadow-melayang: 0 12px 32px -8px rgb(20 20 20 / 0.25);
+
+  /* Skala lama, masih dipakai halaman yang belum diredesain. Ganti ke token di atas di Fase 7-8. */
   --color-brand-50: #f5f3ff;
   --color-brand-100: #ede9fe;
   --color-brand-500: #aa3bff;
@@ -10,12 +40,119 @@
   --color-brand-900: #4c1d95;
 }
 
-body {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  background-color: #fcfcfd;
-  color: #0f172a;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-latar);
+    color: var(--color-tinta);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  ::placeholder {
+    color: var(--color-tinta-redup);
+    opacity: 1;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled),
+  [role='button'],
+  [role='tab'],
+  [role='switch'] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--warna-fokus, var(--color-brand-tua));
+    outline-offset: 2px;
+  }
+
+  /* Di atas blok berwarna, cincin fokus dibalik jadi putih supaya tetap terlihat. */
+  .di-gelap {
+    --warna-fokus: #ffffff;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: #ffffff;
+  }
 }
 
+@layer components {
+  /* Motif jahitan: garis putus pendek seperti tusuk jelujur. Dipakai hemat, lihat DESIGN.md. */
+  .garis-jahitan {
+    height: 2px;
+    border: 0;
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--warna-jahitan, var(--color-tinta)) 0 8px,
+      transparent 8px 14px
+    );
+  }
+
+  .bingkai-jahitan {
+    border: 2px dashed var(--warna-jahitan, var(--color-garis-kuat));
+  }
+
+  .angka {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Gradient brand untuk blok penutup. Teks putih lolos 5,7:1 di kedua ujung. */
+  .latar-brand {
+    background-image: linear-gradient(135deg, var(--color-brand), var(--color-brand-akhir));
+  }
+
+  /* Teks gradient versi terang untuk di atas hero gelap (warna tampilan awal). Ujung tergelap #C084FC 6,8:1 di #0F172A. */
+  .teks-brand-terang {
+    background-image: linear-gradient(90deg, #c084fc, #e879f9, #60a5fa);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Teks gradient, hanya untuk judul besar (minimal 24px tebal): ujung ungunya 4,1:1, cukup untuk teks besar. */
+  .teks-brand {
+    background-image: linear-gradient(135deg, #aa3bff, var(--color-brand-akhir));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Kelas lama, masih dipakai halaman yang belum diredesain. Hapus di Fase 8. */
 .glass-card {
   background: rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(12px);
@@ -27,6 +164,7 @@ body {
 .text-gradient {
   background: linear-gradient(135deg, #aa3bff, #4f46e5);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 

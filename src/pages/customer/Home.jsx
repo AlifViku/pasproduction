@@ -1,123 +1,225 @@
-import { Link } from 'react-router-dom';
-import { Shirt, Palette, Truck, CheckCircle2, ArrowRight, Shield, Zap, Sparkles } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import fotoHero from '../../assets/hero-sablon.jpg';
+import { api } from '../../lib/api';
+import { rupiah, useMuat } from '../../lib/format';
+import { useStore } from '../../store/useStore';
+import { TautanTombol, KeadaanMemuat, KeadaanGalat, KeadaanKosong, Muncul, kelasTombol } from '../../components/dasar';
+
+const LABEL_LENGAN = { short: 'Lengan pendek', long: 'Lengan panjang' };
+
+const LANGKAH = [
+  { judul: 'Rancang', isi: 'Atur warna, gambar, dan tulisan di kaos 3D.' },
+  { judul: 'Pesan', isi: 'Pilih lengan, jumlah, dan ukuran.' },
+  { judul: 'Bayar', isi: 'DP 50% atau langsung lunas.' },
+  { judul: 'Pantau', isi: 'Kabar status produksi dikirim ke WhatsApp.' },
+];
+
+function labelRentang(min, maks) {
+  return maks ? `${min} sampai ${maks} pcs` : `${min} pcs ke atas`;
+}
+
+// Satu tabel per kombinasi bahan dan sablon. Baris = rentang jumlah, kolom = produk.
+function susunTabelHarga(produk) {
+  const kelompok = new Map();
+  produk.forEach((p) => {
+    p.harga.forEach((h) => {
+      const kunci = `${h.jenis_bahan}|${h.jenis_sablon}`;
+      if (!kelompok.has(kunci)) kelompok.set(kunci, { bahan: h.jenis_bahan, sablon: h.jenis_sablon, produk: [], rentang: new Map() });
+      const k = kelompok.get(kunci);
+      if (!k.produk.some((x) => x.id === p.id)) k.produk.push(p);
+      const kunciRentang = `${h.min_kuantitas}-${h.maks_kuantitas ?? ''}`;
+      if (!k.rentang.has(kunciRentang)) k.rentang.set(kunciRentang, { min: h.min_kuantitas, maks: h.maks_kuantitas, harga: {} });
+      k.rentang.get(kunciRentang).harga[p.id] = h.harga_satuan;
+    });
+  });
+  return [...kelompok.values()].map((k) => ({
+    ...k,
+    rentang: [...k.rentang.values()].sort((a, b) => a.min - b.min),
+  }));
+}
+
+function TabelHarga({ tabel }) {
+  return (
+    <div className="overflow-x-auto rounded-panel border border-garis bg-permukaan">
+      <table className="w-full min-w-[19rem] text-left text-[15px] [&_td]:px-4 [&_th]:px-4 sm:[&_td]:px-5 sm:[&_th]:px-5">
+        <caption className="px-4 pt-5 text-left text-sm text-tinta-lembut sm:px-5">
+          {tabel.bahan}, {tabel.sablon}
+        </caption>
+        <thead>
+          <tr className="border-b border-garis">
+            <th scope="col" className="py-3 font-semibold">
+              Jumlah
+            </th>
+            {tabel.produk.map((p) => (
+              <th key={p.id} scope="col" className="py-3 text-right font-semibold">
+                {LABEL_LENGAN[p.tipe_lengan] ?? p.nama_produk}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-garis">
+          {tabel.rentang.map((r) => (
+            <tr key={`${r.min}-${r.maks}`}>
+              <th scope="row" className="py-3.5 font-medium">
+                {labelRentang(r.min, r.maks)}
+              </th>
+              {tabel.produk.map((p) => (
+                <td key={p.id} className="angka py-3.5 text-right font-bold">
+                  {r.harga[p.id] != null ? rupiah(r.harga[p.id]) : <span className="font-normal text-tinta-lembut">Belum ada</span>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function Home() {
-  const steps = [
-    { icon: Palette, title: 'Desain 3D Interaktif', desc: 'Bebaskan kreativitas Anda di kanvas 3D kami. Real-time dan presisi.' },
-    { icon: Shirt, title: 'Kustomisasi Ukuran', desc: 'Pilih fitting terbaik atau input ukuran badan Anda secara spesifik.' },
-    { icon: CheckCircle2, title: 'Pembayaran Aman', desc: 'Transaksi terenkripsi dengan berbagai metode pembayaran.' },
-    { icon: Truck, title: 'Pengiriman Cepat', desc: 'Lacak pesanan secara real-time sampai ke depan pintu Anda.' },
-  ];
+  const currentUser = useStore((s) => s.currentUser);
+  const location = useLocation();
+  const { data: katalog, memuat, galat, muatUlang } = useMuat(() => api.get('/katalog'));
 
-  const features = [
-    { icon: Zap, title: 'Proses Kilat', desc: 'Produksi cepat tanpa mengorbankan kualitas berkat teknologi modern.' },
-    { icon: Shield, title: 'Kualitas Premium', desc: 'Bahan baku pilihan dan jahitan rapi berstandar distro.' },
-    { icon: Sparkles, title: 'Desain Unik', desc: 'Ribuan aset desain siap pakai atau unggah karya Anda sendiri.' }
-  ];
+  // Link /#harga dari halaman lain: setelah landing dirender, gulir ke bagian yang dituju.
+  useEffect(() => {
+    if (!location.hash) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [location.hash, katalog]);
+
+  const aksiUtama =
+    currentUser?.role === 'admin'
+      ? { ke: '/admin', teks: 'Buka panel admin' }
+      : currentUser
+        ? { ke: '/design', teks: 'Buka editor desain' }
+        : { ke: '/register', teks: 'Mulai rancang kaos' };
+
+  const tabelHarga = katalog ? susunTabelHarga(katalog.produk) : [];
+
+  // Fakta di hero diambil dari katalog, jadi ikut berubah kalau admin mengubah harga.
+  const semuaHarga = katalog ? katalog.produk.flatMap((p) => p.harga.map((h) => h.harga_satuan)) : [];
+  const fakta = katalog
+    ? [
+        semuaHarga.length ? ['harga per kaos mulai', rupiah(Math.min(...semuaHarga))] : null,
+        ['minimal pesan', `${katalog.min_kuantitas} pcs`],
+        katalog.ukuran.length ? ['ukuran', `${katalog.ukuran[0]}–${katalog.ukuran.at(-1)}`] : null,
+      ].filter(Boolean)
+    : [];
 
   return (
-    <div className="flex flex-col min-h-screen font-sans bg-white">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gray-900 text-white min-h-[85vh] flex items-center justify-center py-20">
-        {/* Dynamic Background Elements */}
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-30"></div>
-        <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-purple-600/40 rounded-full blur-[150px] animate-pulse"></div>
-        <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-blue-600/40 rounded-full blur-[150px] animate-pulse" style={{ animationDelay: '2s' }}></div>
-        
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
-          <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-purple-300 font-semibold text-sm mb-10 shadow-lg shadow-purple-900/20">
-            <Sparkles className="w-4 h-4" /> Platform Konveksi 3D Terbaik & Terpercaya
+    <div>
+      {/* Pembuka: latar putih flat, foto proses sablon di kanan. Warna brand hanya di tombol. */}
+      <section className="bg-permukaan">
+        {/* pt ekstra karena navbar menempel transparan di atas hero. */}
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-28 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pb-20 lg:pt-32">
+          <div>
+            <h1 className="text-[2.75rem] font-extrabold leading-[1.05] sm:text-6xl">Rancang kaosnya, kami yang produksi.</h1>
+            <p className="mt-6 max-w-md text-lg text-tinta-lembut">Desain di editor 3D, pesan, lalu pantau sampai kaosnya jadi.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <TautanTombol to={aksiUtama.ke} ukuran="besar">
+                {aksiUtama.teks}
+              </TautanTombol>
+              <a href="#harga" className={kelasTombol({ varian: 'kedua', ukuran: 'besar' })}>
+                Lihat harga
+              </a>
+            </div>
+
+            {fakta.length > 0 && (
+              <dl className="mt-12 grid grid-cols-3 gap-5 border-t border-garis pt-6 sm:gap-10">
+                {fakta.map(([istilah, nilai]) => (
+                  <div key={istilah} className="flex flex-col-reverse gap-1">
+                    <dt className="text-sm text-tinta-lembut">{istilah}</dt>
+                    <dd className="angka text-xl font-extrabold sm:text-2xl">{nilai}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
-          
-          <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold tracking-tight mb-8 leading-[1.1] max-w-5xl">
-            Revolusi Pembuatan <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-400 to-blue-400">Kaos Kustom</span> Anda
-          </h1>
-          
-          <p className="text-lg md:text-2xl text-gray-300 max-w-3xl mb-12 leading-relaxed font-light">
-            Tinggalkan cara lama. Mulai rancang pakaian impianmu dengan editor 3D interaktif kami. Cepat, mudah, dan dengan kualitas yang terjamin.
-          </p>
-          
-          <div className="flex flex-col sm:flex-row gap-6 w-full sm:w-auto justify-center">
-            <Link to="/login" className="group relative inline-flex items-center justify-center px-8 py-4 text-lg font-bold text-white bg-gradient-to-r from-purple-600 to-blue-600 rounded-full overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_40px_rgba(168,85,247,0.5)]">
-              <span className="absolute inset-0 w-full h-full -mt-1 rounded-lg opacity-30 bg-gradient-to-b from-transparent via-transparent to-black"></span>
-              <span className="relative flex items-center gap-3">Mulai Pesan Sekarang <ArrowRight className="w-6 h-6 group-hover:translate-x-1 transition-transform" /></span>
-            </Link>
-            
-            <Link to="/register" className="inline-flex items-center justify-center px-8 py-4 text-lg font-bold text-white bg-white/10 backdrop-blur-md border border-white/20 rounded-full transition-all hover:bg-white/20 hover:scale-105">
-              Buat Akun Baru
-            </Link>
-          </div>
+
+          <figure>
+            <div className="relative">
+              <img
+                src={fotoHero}
+                alt="Tangan menarik rakel di atas screen saat menyablon kaos"
+                width="1280"
+                height="691"
+                className="aspect-[4/3] w-full rounded-panel object-cover lg:aspect-[4/5]"
+              />
+              <p className="absolute bottom-4 left-4 right-4 max-w-xs rounded-panel border border-garis bg-permukaan px-4 py-3 text-[15px] shadow-melayang sm:right-auto">
+                <span className="block font-semibold">Pesanan bisa dipantau</span>
+                <span className="text-tinta-lembut">Kabar status produksi dikirim ke WhatsApp.</span>
+              </p>
+            </div>
+            <figcaption className="mt-2 text-xs text-tinta-redup">
+              Foto:{' '}
+              <a href="https://commons.wikimedia.org/wiki/File:Sablon_Kaos_Limpung.jpg" className="underline underline-offset-2 hover:decoration-2">
+                LimpungEditor
+              </a>
+              , CC BY-SA 4.0
+            </figcaption>
+          </figure>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="py-32 bg-white relative z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-20">
-            <h2 className="text-4xl md:text-5xl font-extrabold text-gray-900 mb-6 tracking-tight">Mengapa Memilih Kami?</h2>
-            <p className="text-xl text-gray-600 max-w-2xl mx-auto font-medium">Kami menggabungkan teknologi mutakhir dengan keahlian konveksi profesional.</p>
+      {/* Harga */}
+      <section id="harga" className="scroll-mt-20 border-t border-garis bg-permukaan">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_1.6fr] lg:gap-16 lg:py-24">
+          <div>
+            <Muncul as="h2" className="text-3xl font-extrabold sm:text-4xl">
+              Harga per kaos
+            </Muncul>
+            <Muncul as="p" jeda={150} className="mt-3 text-tinta-lembut">
+              Makin banyak yang dipesan, makin murah per kaosnya.
+            </Muncul>
           </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-            {features.map((feat, idx) => (
-              <div key={idx} className="flex flex-col items-center text-center group p-8 rounded-3xl hover:bg-gray-50 transition-colors duration-300">
-                <div className="w-24 h-24 bg-gradient-to-br from-purple-100 to-blue-100 rounded-3xl flex items-center justify-center mb-8 text-purple-600 group-hover:bg-gradient-to-br group-hover:from-purple-600 group-hover:to-blue-600 group-hover:text-white transition-all duration-500 transform group-hover:-translate-y-3 shadow-xl shadow-purple-900/5">
-                  <feat.icon className="w-12 h-12" />
-                </div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-4">{feat.title}</h3>
-                <p className="text-lg text-gray-600 leading-relaxed">{feat.desc}</p>
-              </div>
-            ))}
-          </div>
+
+          <Muncul jeda={300} className="grid gap-6">
+            {memuat && !katalog ? (
+              <KeadaanMemuat teks="Memuat daftar harga..." className="rounded-panel border border-garis" />
+            ) : galat ? (
+              <KeadaanGalat judul="Daftar harga gagal dimuat" pesan={galat} onCobaLagi={muatUlang} />
+            ) : tabelHarga.length === 0 ? (
+              <KeadaanKosong judul="Harga belum diatur" keterangan="Admin belum memasukkan harga produk." />
+            ) : (
+              tabelHarga.map((t) => <TabelHarga key={`${t.bahan}|${t.sablon}`} tabel={t} />)
+            )}
+          </Muncul>
         </div>
       </section>
 
-
-
-      {/* Steps Section */}
-      <section className="py-32 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-24">
-            <h2 className="text-4xl md:text-5xl font-extrabold text-gray-900 mb-6 tracking-tight">Proses Sederhana</h2>
-            <p className="text-xl text-gray-600 max-w-2xl mx-auto">Dari ide hingga menjadi pakaian jadi, semuanya ada di ujung jari Anda.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
-            {steps.map((step, idx) => (
-              <div key={idx} className="relative bg-white p-10 rounded-3xl border border-gray-100 hover:shadow-2xl hover:-translate-y-2 transition-all duration-500 group">
-                <div className="absolute -top-6 -left-6 w-14 h-14 bg-gradient-to-br from-purple-600 to-blue-600 text-white rounded-2xl flex items-center justify-center font-bold text-2xl shadow-lg shadow-purple-900/30 transform group-hover:rotate-12 transition-transform">
-                  {idx + 1}
-                </div>
-                <div className="w-20 h-20 bg-gray-50 text-purple-600 rounded-2xl flex items-center justify-center mb-8">
-                  <step.icon className="w-10 h-10" />
-                </div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-4">{step.title}</h3>
-                <p className="text-gray-600 text-lg leading-relaxed">{step.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Cara pesan */}
+      <section id="cara-pesan" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-8 lg:py-24">
+        <Muncul>
+          <h2 className="text-3xl font-extrabold sm:text-4xl">Cara pesan</h2>
+        </Muncul>
+        <ol className="mt-10 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
+          {LANGKAH.map((l, i) => (
+            <Muncul as="li" key={l.judul} jeda={150 + i * 150} className="border-t-2 border-tinta py-5">
+              <span aria-hidden="true" className="angka text-3xl font-extrabold text-brand-tua">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <h3 className="mt-2 text-xl font-bold">{l.judul}</h3>
+              <p className="mt-1 text-tinta-lembut">{l.isi}</p>
+            </Muncul>
+          ))}
+        </ol>
+        <Muncul as="p" jeda={800} className="mt-8 text-tinta-lembut">
+          <strong className="font-semibold text-tinta">Sudah punya desain?</strong> Unggah gambarnya di editor dan tempel ke kaos 3D.
+        </Muncul>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-32 relative overflow-hidden bg-gray-900 rounded-t-[3rem] mt-10">
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-900 to-blue-900 opacity-90"></div>
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay"></div>
-        
-        {/* Glow Effects */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-purple-500/30 blur-[100px] rounded-full"></div>
-
-        <div className="max-w-5xl mx-auto px-4 relative z-10 text-center flex flex-col items-center">
-          <h2 className="text-5xl md:text-7xl font-extrabold text-white mb-8 tracking-tight">Siap Membuat <br/>Mahakarya Anda?</h2>
-          <p className="text-2xl text-purple-200 mb-12 font-light max-w-3xl leading-relaxed">Bergabunglah dengan ribuan pelanggan yang telah mempercayakan pembuatan pakaian kustom mereka kepada PAS Production.</p>
-          <div className="flex flex-col sm:flex-row gap-6">
-            <Link to="/register" className="inline-flex items-center justify-center px-10 py-5 text-xl font-bold text-gray-900 bg-white rounded-full transition-all hover:bg-gray-100 hover:scale-105 shadow-[0_0_30px_rgba(255,255,255,0.3)]">
-              Daftar Sekarang - Gratis!
-            </Link>
-            <Link to="/login" className="inline-flex items-center justify-center px-10 py-5 text-xl font-bold text-white bg-transparent border-2 border-white/30 rounded-full transition-all hover:bg-white/10">
-              Sudah Punya Akun
-            </Link>
-          </div>
+      {/* Penutup */}
+      <section className="di-gelap latar-brand text-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 py-16 sm:px-8 md:flex-row md:items-center lg:py-20">
+          <Muncul as="h2" className="text-3xl font-extrabold sm:text-4xl">
+            Desainnya bisa disimpan dulu.
+          </Muncul>
+          <Muncul jeda={200}>
+            <TautanTombol to={aksiUtama.ke} varian="terang" ukuran="besar">
+              {aksiUtama.teks}
+            </TautanTombol>
+          </Muncul>
         </div>
       </section>
     </div>

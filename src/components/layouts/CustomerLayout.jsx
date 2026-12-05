@@ -1,115 +1,277 @@
-import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { useState, useRef, useEffect } from 'react';
-import { ShoppingCart, Shirt, User, Settings, LogOut, ChevronDown } from 'lucide-react';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { useState, useRef, useEffect, useId } from 'react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { Logo, kelasTombol } from '../dasar';
 
-export default function CustomerLayout() {
-  const { currentUser, logout } = useStore();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownRef = useRef(null);
+const NAV_TAMU = [
+  { nama: 'Harga', ke: '/#harga' },
+  { nama: 'Cara pesan', ke: '/#cara-pesan' },
+];
+const NAV_CUSTOMER = [
+  { nama: 'Dashboard', ke: '/dashboard' },
+  { nama: 'Desain 3D', ke: '/design' },
+  { nama: 'Pesan', ke: '/order' },
+  { nama: 'Riwayat pesanan', ke: '/status' },
+];
+const NAV_ADMIN = [{ nama: 'Panel admin', ke: '/admin' }];
+
+// Penanda halaman aktif: garis bawah tebal + huruf tebal, jadi tidak bergantung pada warna.
+function kelasNav({ isActive }) {
+  return `inline-flex min-h-11 items-center px-3 text-[15px] underline-offset-[10px] decoration-2 transition-colors duration-200 hover:underline ${
+    isActive ? 'font-bold underline decoration-brand' : 'font-medium text-tinta-lembut hover:text-tinta'
+  }`;
+}
+
+function TautanNav({ item, onClick, className }) {
+  const kelas = className ?? kelasNav;
+  // Link ke bagian landing (/#harga) bukan halaman tersendiri, jadi tidak diberi penanda aktif.
+  if (item.ke.includes('#')) {
+    return (
+      <Link to={item.ke} onClick={onClick} className={kelas({ isActive: false })}>
+        {item.nama}
+      </Link>
+    );
+  }
+  return (
+    <NavLink to={item.ke} end onClick={onClick} className={kelas}>
+      {item.nama}
+    </NavLink>
+  );
+}
+
+// Di landing, navbar menyatu dengan hero putih (tanpa garis) dan baru bergaris begitu halaman digulir.
+function useTergulir(aktif) {
+  const [tergulir, setTergulir] = useState(() => aktif && window.scrollY > 16);
+  useEffect(() => {
+    if (!aktif) return;
+    const cek = () => setTergulir(window.scrollY > 16);
+    cek();
+    window.addEventListener('scroll', cek, { passive: true });
+    return () => window.removeEventListener('scroll', cek);
+  }, [aktif]);
+  return aktif && tergulir;
+}
+
+function MenuAkun({ nama, onKeluar }) {
+  const [buka, setBuka] = useState(false);
+  const wadah = useRef(null);
+  const tombol = useRef(null);
+  const idPanel = useId();
 
   useEffect(() => {
-    function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsDropdownOpen(false);
+    if (!buka) return;
+    const klikLuar = (e) => {
+      if (!wadah.current?.contains(e.target)) setBuka(false);
+    };
+    const tekanEsc = (e) => {
+      if (e.key === 'Escape') {
+        setBuka(false);
+        tombol.current?.focus();
       }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    };
+    document.addEventListener('mousedown', klikLuar);
+    document.addEventListener('keydown', tekanEsc);
+    return () => {
+      document.removeEventListener('mousedown', klikLuar);
+      document.removeEventListener('keydown', tekanEsc);
+    };
+  }, [buka]);
 
-  const handleLogout = async () => {
+  return (
+    <div className="relative" ref={wadah}>
+      <button
+        ref={tombol}
+        type="button"
+        aria-expanded={buka}
+        aria-controls={idPanel}
+        onClick={() => setBuka((b) => !b)}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-tombol border border-garis-kuat bg-permukaan px-3.5 text-[15px] font-semibold hover:border-tinta"
+      >
+        {nama}
+        <ChevronDown className={`h-4 w-4 transition-transform duration-[120ms] ${buka ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {buka && (
+        <div
+          id={idPanel}
+          className="absolute right-0 top-full z-50 mt-2 w-52 rounded-panel border border-garis bg-permukaan py-1.5 shadow-melayang"
+        >
+          <Link
+            to="/profile"
+            onClick={() => setBuka(false)}
+            className="flex min-h-11 items-center px-4 text-[15px] hover:bg-latar hover:underline underline-offset-4"
+          >
+            Kelola profil
+          </Link>
+          <button
+            type="button"
+            onClick={onKeluar}
+            className="flex min-h-11 w-full items-center px-4 text-left text-[15px] text-bahaya hover:bg-bahaya-latar hover:underline underline-offset-4"
+          >
+            Keluar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function CustomerLayout() {
+  const currentUser = useStore((s) => s.currentUser);
+  const logout = useStore((s) => s.logout);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [menuHp, setMenuHp] = useState(false);
+  const tombolMenu = useRef(null);
+  const idMenuHp = useId();
+
+  // Menu HP ditutup setiap pindah halaman atau pindah bagian landing.
+  const [lokasiTerakhir, setLokasiTerakhir] = useState(location.key);
+  if (lokasiTerakhir !== location.key) {
+    setLokasiTerakhir(location.key);
+    setMenuHp(false);
+  }
+
+  useEffect(() => {
+    if (!menuHp) return;
+    const tekanEsc = (e) => {
+      if (e.key === 'Escape') {
+        setMenuHp(false);
+        tombolMenu.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', tekanEsc);
+    return () => document.removeEventListener('keydown', tekanEsc);
+  }, [menuHp]);
+
+  const keluar = async () => {
     await logout();
     navigate('/login');
   };
 
-  const navLinks = currentUser?.role === 'admin' ? [
-    { name: 'Panel Admin', path: '/admin' },
-  ] : currentUser ? [
-    { name: 'Dashboard', path: '/dashboard' },
-    { name: 'Desain 3D', path: '/design' },
-    { name: 'Pesan', path: '/order' },
-    { name: 'Riwayat Pesanan', path: '/status' },
-  ] : [
-    { name: 'Home', path: '/' },
-
-  ];
+  const navItems = currentUser?.role === 'admin' ? NAV_ADMIN : currentUser ? NAV_CUSTOMER : NAV_TAMU;
+  const beranda = !currentUser ? '/' : currentUser.role === 'admin' ? '/admin' : '/dashboard';
+  const namaDepan = currentUser?.nama?.split(' ')[0] ?? '';
+  const sembunyikanNav = location.pathname === '/design';
+  const diBeranda = location.pathname === '/';
+  const tergulir = useTergulir(diBeranda);
+  const transparan = diBeranda && !tergulir && !menuHp;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fcfcfd]">
-      {location.pathname !== '/design' && (
-        <nav className="glass-card sticky top-0 z-50 border-b border-gray-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-20 items-center">
-              <div className="flex items-center">
-                <Link to={!currentUser ? '/' : currentUser.role === 'admin' ? '/admin' : '/dashboard'} className="flex items-center gap-3 font-extrabold text-2xl tracking-tight text-gray-900 group">
-                  <div className="bg-gradient-brand p-2 rounded-xl text-white group-hover:rotate-12 transition-transform duration-300">
-                    <Shirt className="h-6 w-6" />
-                  </div>
-                  <span>PAS<span className="text-gradient">Production</span></span>
-                </Link>
-              </div>
-            <div className="flex items-center space-x-2 text-sm font-semibold">
-              {navLinks.map(link => (
-                <Link 
-                  key={link.path} 
-                  to={link.path} 
-                  className={`px-4 py-2 rounded-lg transition-all duration-200 ${location.pathname === link.path ? 'bg-indigo-50 text-[#aa3bff]' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
-                >
-                  {link.name}
-                </Link>
-              ))}
-              
-              <div className="h-6 w-px bg-gray-200 mx-2"></div>
-              
-              {currentUser ? (
-                <div className="relative flex items-center pl-2" ref={dropdownRef}>
-                  <button 
-                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                    className="flex items-center gap-2 text-gray-700 hover:text-[#aa3bff] transition-colors bg-white border shadow-sm px-4 py-2 rounded-full hover-lift"
-                  >
-                    <User className="w-4 h-4" /> 
-                    <span>{currentUser.nama.split(' ')[0]}</span>
-                    <ChevronDown className="w-4 h-4 text-gray-400" />
-                  </button>
+    <div className="flex min-h-screen flex-col bg-latar">
+      <a
+        href="#konten"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-tombol focus:bg-tinta focus:px-4 focus:py-2.5 focus:font-semibold focus:text-white"
+      >
+        Lewati ke konten
+      </a>
 
-                  {isDropdownOpen && (
-                    <div className="absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border py-2 z-50 flex flex-col">
-                      <Link 
-                        to="/profile" 
-                        onClick={() => setIsDropdownOpen(false)}
-                        className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-[#aa3bff] transition-colors"
-                      >
-                        <Settings className="w-4 h-4" /> Kelola Profil
-                      </Link>
-                      <div className="h-px bg-gray-100 my-1"></div>
-                      <button 
-                        onClick={handleLogout} 
-                        className="flex items-center gap-3 w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
-                      >
-                        <LogOut className="w-4 h-4" /> Keluar
-                      </button>
-                    </div>
-                  )}
-                </div>
+      {!sembunyikanNav && (
+        <header
+          className={`${diBeranda ? 'fixed inset-x-0' : 'sticky'} top-0 z-40 border-b transition-[background-color,border-color] duration-200 ${
+            transparan ? 'border-transparent bg-permukaan' : 'border-garis bg-latar/85 backdrop-blur-md'
+          }`}
+        >
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-8">
+            <Logo ke={beranda} />
+
+            <nav aria-label="Navigasi utama" className="hidden md:block">
+              <ul className="flex items-center gap-1">
+                {navItems.map((item) => (
+                  <li key={item.ke}>
+                    <TautanNav item={item} />
+                  </li>
+                ))}
+              </ul>
+            </nav>
+
+            <div className="hidden items-center gap-2 md:flex">
+              {currentUser ? (
+                <MenuAkun nama={namaDepan} onKeluar={keluar} />
               ) : (
-                <Link to="/login" className="ml-2 bg-gradient-brand text-white px-6 py-2.5 rounded-full font-bold hover-lift shadow-lg shadow-[#aa3bff]/30">
-                  Masuk
-                </Link>
+                <>
+                  <Link to="/login" className={kelasTombol({ varian: 'teks' })}>
+                    Masuk
+                  </Link>
+                  <Link to="/register" className={kelasTombol({ varian: 'kedua' })}>
+                    Daftar
+                  </Link>
+                </>
               )}
             </div>
+
+            <button
+              ref={tombolMenu}
+              type="button"
+              aria-expanded={menuHp}
+              aria-controls={idMenuHp}
+              onClick={() => setMenuHp((b) => !b)}
+              className={`-mr-2 inline-flex min-h-11 items-center gap-2 rounded-tombol px-3 text-[15px] font-semibold md:hidden ${
+                'hover:bg-garis/60'
+              }`}
+            >
+              {menuHp ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+              Menu
+            </button>
           </div>
-        </div>
-      </nav>
+
+          {menuHp && (
+            <div id={idMenuHp} className="border-t border-garis bg-permukaan md:hidden">
+              <nav aria-label="Navigasi utama" className="mx-auto max-w-6xl px-4 py-3">
+                <ul className="divide-y divide-garis">
+                  {navItems.map((item) => (
+                    <li key={item.ke}>
+                      <TautanNav
+                        item={item}
+                        className={({ isActive }) =>
+                          `flex min-h-12 items-center text-base ${isActive ? 'font-bold underline decoration-2 underline-offset-4' : 'font-medium'}`
+                        }
+                      />
+                    </li>
+                  ))}
+                  {currentUser ? (
+                    <>
+                      <li>
+                        <Link to="/profile" className="flex min-h-12 items-center text-base font-medium">
+                          Kelola profil
+                        </Link>
+                      </li>
+                      <li>
+                        <button type="button" onClick={keluar} className="flex min-h-12 w-full items-center text-left text-base font-medium text-bahaya">
+                          Keluar dari akun {namaDepan}
+                        </button>
+                      </li>
+                    </>
+                  ) : (
+                    <li className="flex gap-3 py-3">
+                      <Link to="/login" className={kelasTombol({ varian: 'kedua', className: 'flex-1' })}>
+                        Masuk
+                      </Link>
+                      <Link to="/register" className={kelasTombol({ className: 'flex-1' })}>
+                        Daftar
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </nav>
+            </div>
+          )}
+        </header>
       )}
-      <main className="flex-1">
+
+      <main id="konten" className="flex-1">
         <Outlet />
       </main>
-      
-      <footer className="bg-white border-t py-8 text-center text-gray-500">
-        <p>&copy; 2026 PAS Production. All rights reserved.</p>
+
+      <footer className="border-t border-garis">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-8 text-sm text-tinta-lembut sm:px-8">
+          <p>&copy; {new Date().getFullYear()} PAS Production. Konveksi kaos sablon.</p>
+          {!currentUser && (
+            <Link to="/login" className="inline-flex min-h-11 items-center font-semibold text-tinta hover:underline underline-offset-4">
+              Sudah punya akun? Masuk
+            </Link>
+          )}
+        </div>
       </footer>
     </div>
   );
