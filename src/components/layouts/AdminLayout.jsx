@@ -20,8 +20,8 @@ export default function AdminLayout() {
     { name: 'Pengaturan & WA Gateway', href: '/admin/settings', icon: Settings },
   ];
 
-  const handleLogout = () => {
-    useStore.getState().logout();
+  const handleLogout = async () => {
+    await useStore.getState().logout();
     navigate('/login');
   };
 
@@ -97,7 +97,7 @@ export default function AdminLayout() {
                 <User className="h-5 w-5 text-[#aa3bff]" /> 
               </div>
               <div className="hidden md:block text-right pr-2">
-                <p className="text-sm font-bold text-gray-900 leading-tight">{currentUser?.name || 'Administrator'}</p>
+                <p className="text-sm font-bold text-gray-900 leading-tight">{currentUser?.nama || 'Administrator'}</p>
               </div>
             </div>
           </div>

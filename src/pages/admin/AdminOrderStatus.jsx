@@ -1,39 +1,24 @@
-import { useStore } from '../../store/useStore';
-import { ArrowRight, CheckCircle2, MessageSquare } from 'lucide-react';
-import { sendOrderStatusUpdateNotification, NotifikasiHelper } from '../../services/fonnteService';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { api } from '../../lib/api';
+import { useMuat } from '../../lib/format';
 
 export default function AdminOrderStatus() {
-  const orders = useStore(state => state.orders);
-  const updateOrderStatus = useStore(state => state.updateOrderStatus);
+  const { data, galat, muatUlang } = useMuat(() => Promise.all([api.get('/admin/pesanan', { per_halaman: 500 }), api.get('/katalog')]));
+  const orders = data?.[0].data || [];
 
-  // Focus only on active production statuses
-  const activeOrders = orders.filter(o => 
-    !['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Selesai', 'Dibatalkan'].includes(o.status)
-  );
+  // Alur produksi mengikuti urutan status di backend, dari pembayaran diterima sampai selesai.
+  const semuaStatus = data?.[1].status_pesanan || [];
+  const productionFlow = semuaStatus.slice(semuaStatus.indexOf('Pembayaran Diterima'), semuaStatus.indexOf('Selesai') + 1);
 
-  const productionFlow = [
-    'Pembayaran Diterima',
-    'Diproses',
-    'Desain Direview',
-    'Sedang Diproduksi',
-    'Quality Control',
-    'Siap Dikirim',
-    'Selesai'
-  ];
+  const activeOrders = orders.filter(o => productionFlow.includes(o.status_pesanan) && o.status_pesanan !== 'Selesai');
 
-  const handleAdvanceStatus = (orderId, currentStatus) => {
-    const currentIndex = productionFlow.indexOf(currentStatus);
-    if (currentIndex >= 0 && currentIndex < productionFlow.length - 1) {
-      const nextStatus = productionFlow[currentIndex + 1];
-      updateOrderStatus(orderId, nextStatus);
-
-      // Kirim notifikasi WhatsApp otomatis ke customer via Fonnte
-      const targetOrder = orders.find(o => o.id === orderId);
-      if (targetOrder) {
-        NotifikasiHelper.kirimUpdateStatus(targetOrder, nextStatus).catch(err => {
-          console.warn('Fonnte status update notification error:', err);
-        });
-      }
+  const handleAdvanceStatus = async (order) => {
+    const nextStatus = productionFlow[productionFlow.indexOf(order.status_pesanan) + 1];
+    try {
+      await api.put(`/admin/pesanan/${order.id}/status`, { status: nextStatus });
+      muatUlang();
+    } catch (err) {
+      alert(err.message);
     }
   };
 
@@ -42,11 +27,12 @@ export default function AdminOrderStatus() {
       <div>
         <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Update Status Pesanan</h2>
         <p className="mt-2 text-gray-500 font-medium">Lacak dan perbarui status produksi pesanan yang sedang berjalan.</p>
+        {galat && <p className="mt-2 text-sm text-red-600" role="alert">{galat}</p>}
       </div>
 
       <div className="grid gap-4">
         {activeOrders.map(order => {
-          const currentIndex = productionFlow.indexOf(order.status);
+          const currentIndex = productionFlow.indexOf(order.status_pesanan);
           const nextStatus = currentIndex >= 0 && currentIndex < productionFlow.length - 1 ? productionFlow[currentIndex + 1] : null;
           const progressPercentage = Math.max(10, (currentIndex / (productionFlow.length - 1)) * 100);
 
@@ -56,13 +42,13 @@ export default function AdminOrderStatus() {
               {/* Order Info */}
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-2">
-                  <span className="font-mono font-bold text-lg text-gray-900">{order.id}</span>
+                  <span className="font-mono font-bold text-lg text-gray-900">{order.kode_pesanan}</span>
                   <span className="px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-blue-100">
-                    {order.status}
+                    {order.status_pesanan}
                   </span>
                 </div>
                 <div className="text-sm text-gray-600 mb-4 font-medium">
-                  {order.customerName} • {order.productName || 'Standar'} • {order.quantity} pcs
+                  {order.pelanggan?.nama} • {order.produk?.nama_produk} • {order.total_kuantitas} pcs
                 </div>
                 
                 {/* Progress Bar */}
@@ -85,7 +71,7 @@ export default function AdminOrderStatus() {
                   <>
                     <p className="text-xs text-gray-500 mb-2 font-medium text-center md:text-left">Langkah Selanjutnya:</p>
                     <button 
-                      onClick={() => handleAdvanceStatus(order.id, order.status)}
+                      onClick={() => handleAdvanceStatus(order)}
                       className="w-full flex items-center justify-center gap-2 bg-[#aa3bff] hover:bg-[#9228e6] text-white text-sm font-bold py-3 px-4 rounded-xl shadow-lg shadow-[#aa3bff]/25 transition-all hover:-translate-y-0.5"
                     >
                       {nextStatus} <ArrowRight className="w-4 h-4" />
@@ -103,7 +89,7 @@ export default function AdminOrderStatus() {
           );
         })}
         
-        {activeOrders.length === 0 && (
+        {data && activeOrders.length === 0 && (
           <div className="bg-white p-12 rounded-3xl shadow-sm border border-gray-100 text-center">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-50 mb-4">
               <CheckCircle2 className="h-8 w-8 text-gray-400" />

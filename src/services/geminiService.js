@@ -8,37 +8,7 @@
  */
 
 import { extractArtwork } from '../utils/imageUtils';
-
-const GEMINI_STORAGE_KEY = 'pas_gemini_api_key';
-const GEMINI_MODEL_STORAGE_KEY = 'pas_gemini_model';
-
-// Supported Flash models available on Gemini API
-export const SUPPORTED_MODELS = [
-  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash (Aktif & Direkomendasikan - Sangat Cepat)' },
-  { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash Preview (Cepat & Stabil)' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Model Terbaru)' },
-  { id: 'gemini-flash-latest', name: 'Gemini Flash Latest' }
-];
-
-export function getGeminiApiKey() {
-  return localStorage.getItem(GEMINI_STORAGE_KEY) || import.meta.env.VITE_GEMINI_API_KEY || '';
-}
-
-export function setGeminiApiKey(key) {
-  if (key) {
-    localStorage.setItem(GEMINI_STORAGE_KEY, key.trim());
-  } else {
-    localStorage.removeItem(GEMINI_STORAGE_KEY);
-  }
-}
-
-export function getSelectedModel() {
-  return localStorage.getItem(GEMINI_MODEL_STORAGE_KEY) || 'gemini-3.5-flash';
-}
-
-export function setSelectedModel(modelId) {
-  localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, modelId);
-}
+import { api } from '../lib/api';
 
 /**
  * Resilient JSON parser that handles markdown codeblocks and extracted objects
@@ -65,92 +35,23 @@ export function safeJsonParse(rawText, fallback = {}) {
   }
 }
 
-/**
- * Clean and extract base64 data & mime type
- */
-function parseBase64(dataUrl) {
-  const matches = dataUrl.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
-  if (matches && matches.length === 3) {
-    return { mimeType: matches[1], data: matches[2] };
-  }
-  // Default fallback
-  return { mimeType: 'image/jpeg', data: dataUrl.replace(/^data:image\/[a-z]+;base64,/, '') };
+// API key dan pilihan model disimpan admin di backend; browser tidak pernah memegang key-nya.
+async function callGeminiApi({ prompt, imageBase64 = null, jsonSchema = null }) {
+  const gambar = imageBase64 ? await keDataUrl(imageBase64) : null;
+  const res = await api.post('/ai/gemini', { prompt, gambar, json: !!jsonSchema });
+  return res.teks;
 }
 
-/**
- * Universal caller to Gemini REST API with auto-fallback to older model if quota/model error occurs
- */
-async function callGeminiApi({ prompt, imageBase64 = null, jsonSchema = null, model = null }) {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error('API Key Google Gemini belum diatur. Silakan masukkan API Key Anda di menu Pengaturan AI.');
-  }
-
-  const primaryModel = model || getSelectedModel();
-  const modelsToTry = [
-    primaryModel,
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.8-flash',
-    'gemini-flash-latest'
-  ].filter((v, i, a) => a.indexOf(v) === i);
-
-  let lastError = null;
-
-  for (const m of modelsToTry) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
-
-      const parts = [{ text: prompt }];
-
-      if (imageBase64) {
-        const { mimeType, data } = parseBase64(imageBase64);
-        parts.push({
-          inline_data: {
-            mime_type: mimeType,
-            data: data
-          }
-        });
-      }
-
-      const body = {
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.25,
-          ...(jsonSchema ? { response_mime_type: 'application/json' } : {})
-        }
-      };
-
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        const errMsg = errJson?.error?.message || `HTTP ${response.status}: ${response.statusText}`;
-        throw new Error(`Gemini API (${m}): ${errMsg}`);
-      }
-
-      const resData = await response.json();
-      const text = resData?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-      if (!text) {
-        throw new Error('Respons kosong diterima dari Gemini API.');
-      }
-
-      return text;
-    } catch (err) {
-      console.warn(`Attempt with ${m} failed:`, err.message);
-      lastError = err;
-      if (err.message.includes('API_KEY_INVALID') || err.message.includes('API key not valid')) {
-        throw new Error('Google Gemini API Key tidak valid. Mohon periksa kembali API Key Anda dari Google AI Studio.');
-      }
-    }
-  }
-
-  throw lastError || new Error('Gagal menghubungi Gemini API.');
+// Backend hanya menerima data URL; gambar dari input file masih berupa blob: URL.
+async function keDataUrl(url) {
+  if (url.startsWith('data:')) return url;
+  const blob = await (await fetch(url)).blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
 /**

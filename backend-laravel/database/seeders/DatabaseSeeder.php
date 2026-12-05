@@ -30,14 +30,26 @@ class DatabaseSeeder extends Seeder
             ],
         );
 
-        Produk::updateOrCreate(
-            ['nama_produk' => 'Kaos Lengan Pendek Combed 30s'],
-            ['harga_dasar' => 50000, 'tipe_lengan' => 'short'],
-        );
-        Produk::updateOrCreate(
-            ['nama_produk' => 'Kaos Lengan Panjang Combed 30s'],
-            ['harga_dasar' => 60000, 'tipe_lengan' => 'long'],
-        );
+        // Daftar harga dari pemilik konveksi: kaos oblong, Combed Kenari 30s, sablon plastisol.
+        $daftarHarga = [
+            'short' => [[12, 23, 70000], [24, 100, 65000], [101, null, 60000]],
+            'long' => [[12, 23, 80000], [24, 100, 75000], [101, null, 70000]],
+        ];
+        $namaProduk = ['short' => 'Kaos Oblong Lengan Pendek', 'long' => 'Kaos Oblong Lengan Panjang'];
+
+        foreach ($daftarHarga as $lengan => $tier) {
+            $produk = Produk::updateOrCreate(
+                ['nama_produk' => $namaProduk[$lengan]],
+                ['model' => 'Oblong', 'tipe_lengan' => $lengan],
+            );
+
+            foreach ($tier as [$min, $maks, $harga]) {
+                $produk->harga()->updateOrCreate(
+                    ['jenis_bahan' => 'Combed Kenari 30s', 'jenis_sablon' => 'Sablon Plastisol', 'min_kuantitas' => $min],
+                    ['maks_kuantitas' => $maks, 'harga_satuan' => $harga],
+                );
+            }
+        }
 
         PengaturanSistem::aktif();
     }

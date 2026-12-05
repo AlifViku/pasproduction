@@ -16,6 +16,9 @@ return new class extends Migration
             $table->enum('status_perangkat_wa', ['connected', 'disconnected'])->default('disconnected');
             $table->text('gemini_api_key')->nullable();
             $table->string('gemini_model')->nullable();
+            $table->json('preferensi_notifikasi')->nullable();
+            // Ditampilkan ke pelanggan untuk transfer pelunasan manual; kosong berarti opsi transfer manual disembunyikan.
+            $table->text('info_rekening')->nullable();
             $table->timestamps();
         });
     }

@@ -1,88 +1,97 @@
 import { useState, useEffect } from 'react';
 import { X, Send, MessageSquare, ExternalLink, Check, AlertCircle } from 'lucide-react';
-import { sendWhatsappMessage, formatWhatsappNumber } from '../../services/fonnteService';
+import { api } from '../../lib/api';
+import { rupiah, nomorWa } from '../../lib/format';
 
 export default function WhatsappCustomerModal({ isOpen, onClose, order }) {
-  if (!isOpen || !order) return null;
-
-  const customerName = order.customerName || 'Customer';
-  const customerPhone = order.customerPhone || '';
-  const orderId = order.id || '';
-
-  const [targetPhone, setTargetPhone] = useState(customerPhone);
+  const [targetPhone, setTargetPhone] = useState('');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null); // { type: 'success' | 'error', text: '' }
+  const [infoRekening, setInfoRekening] = useState('');
 
-  // Quick message presets with clean, natural format
+  const customerName = order?.pelanggan?.nama || 'Customer';
+  const orderId = order?.kode_pesanan || '';
+  const tagihan = order && order.total_dibayar > 0 ? order.sisa_tagihan : order?.total_harga;
+
   const presets = [
     {
       title: 'Konfirmasi Desain & Bahan',
-      text: `Halo, ${customerName}!\n\nKami dari tim PAS Production ingin konfirmasi mengenai detail desain dan bahan untuk pesanan baju custom Anda (#${orderId}). Mohon informasikan jika ada permintaan khusus atau penyesuaian posisi sablon ya kak. Terima kasih!`,
+      text: `Halo, ${customerName}!
+
+Kami dari tim PAS Production ingin konfirmasi detail desain dan bahan untuk pesanan ${orderId}. Kabari kami kalau ada permintaan khusus atau penyesuaian posisi sablon ya kak. Terima kasih!`,
     },
     {
       title: 'Rincian Rekening Pembayaran',
-      text: `Halo, ${customerName}!\n\nBerikut rincian rekening resmi pembayaran untuk pesanan baju custom Anda (#${orderId}) sebesar Rp ${order.totalPrice ? Number(order.totalPrice).toLocaleString('id-ID') : '-'}:\n\n- Bank BCA: 123-456-7890 a.n. PAS Production\n- Bank Mandiri: 987-654-3210 a.n. PAS Production\n\nSetelah melakukan pembayaran, jangan lupa konfirmasi melalui aplikasi PAS Production atau balas pesan ini ya kak. Terima kasih!`,
+      text: `Halo, ${customerName}!
+
+Berikut rekening pembayaran untuk pesanan ${orderId} sebesar ${rupiah(tagihan)}:
+
+${infoRekening || '[Info rekening belum diisi di menu Pengaturan]'}
+
+Setelah transfer, unggah buktinya lewat halaman Riwayat Pesanan atau balas pesan ini ya kak. Terima kasih!`,
     },
     {
       title: 'Pesanan Siap Dikirim / Ambil',
-      text: `Halo, ${customerName}!\n\nProgress pesanan baju custom Anda saat ini telah memasuki tahap siap dikirim. Pakaian Anda telah selesai dipacking rapi dan siap dikirimkan ke alamat Anda atau siap diambil di workshop kami. Terima kasih atas kepercayaan Anda!`,
+      text: `Halo, ${customerName}!
+
+Pesanan ${orderId} sudah selesai dipacking dan siap dikirim ke alamat kakak atau diambil di workshop kami. Terima kasih atas kepercayaannya!`,
     },
     {
       title: 'Pengingat Pelunasan Pesanan',
-      text: `Halo, ${customerName}!\n\nPesanan baju custom Anda dengan nomor pesanan #${orderId} telah selesai dikerjakan dan siap dikirim. Mohon kesediaannya untuk melakukan pelunasan sisa tagihan sebesar Rp ${order.totalPrice ? Number(order.totalPrice).toLocaleString('id-ID') : '-'} agar paket dapat segera kami kirimkan ke alamat Anda. Terima kasih atas kerja sama dan kepercayaannya kepada PAS Production!`,
+      text: `Halo, ${customerName}!
+
+Pesanan ${orderId} sudah selesai dikerjakan. Mohon lunasi sisa tagihan ${rupiah(tagihan)} supaya paket bisa segera kami kirim. Terima kasih!`,
     },
     {
       title: 'Pemberitahuan Khusus',
-      text: `Halo, ${customerName}!\n\nTim PAS Production ingin menyampaikan informasi terkait pesanan baju custom Anda (#${orderId}):\n\n[Tulis pesan Anda di sini]\n\nTerima kasih atas kerja samanya!`,
+      text: `Halo, ${customerName}!
+
+Tim PAS Production ingin menyampaikan informasi terkait pesanan ${orderId}:
+
+[Tulis pesan Anda di sini]
+
+Terima kasih atas kerja samanya!`,
     },
   ];
 
   useEffect(() => {
-    setTargetPhone(customerPhone);
+    if (!isOpen) return;
+    api.get('/admin/pengaturan').then(res => setInfoRekening(res.info_rekening || '')).catch(() => {});
+  }, [isOpen]);
+
+  useEffect(() => {
+    setTargetPhone(order?.nomor_whatsapp || order?.pelanggan?.nomor_telepon || '');
     setMessage(presets[0].text);
     setStatusMsg(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
 
+  if (!isOpen || !order) return null;
+
+  // Dikirim lewat backend (token Fonnte tidak pernah ada di browser) dan tercatat di log notifikasi pesanan.
   const handleSend = async (e) => {
     e.preventDefault();
     if (!message.trim()) {
       setStatusMsg({ type: 'error', text: 'Pesan tidak boleh kosong.' });
       return;
     }
-    if (!targetPhone.trim()) {
-      setStatusMsg({ type: 'error', text: 'Nomor WhatsApp tujuan wajib diisi.' });
-      return;
-    }
 
     setSending(true);
     setStatusMsg(null);
-
-    const res = await sendWhatsappMessage({
-      target: targetPhone,
-      message: message.trim(),
-    });
-
-    setSending(false);
-
-    if (res.success) {
-      setStatusMsg({
-        type: 'success',
-        text: `Pesan WhatsApp berhasil dikirim ke ${formatWhatsappNumber(targetPhone)}!`,
-      });
-      setTimeout(() => {
-        onClose();
-      }, 1500);
-    } else {
-      setStatusMsg({
-        type: 'error',
-        text: res.message || 'Gagal mengirim pesan. Pastikan perangkat WhatsApp terhubung.',
-      });
+    try {
+      const res = await api.post('/admin/whatsapp/kirim', { nomor: targetPhone.trim(), pesan: message.trim(), pesanan_id: order.id });
+      setStatusMsg({ type: 'success', text: res.message });
+      setTimeout(onClose, 1500);
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: err.message });
+    } finally {
+      setSending(false);
     }
   };
 
   const getWaDirectUrl = () => {
-    const num = formatWhatsappNumber(targetPhone);
+    const num = nomorWa(targetPhone);
     const text = encodeURIComponent(message);
     return `https://wa.me/${num}?text=${text}`;
   };
@@ -100,11 +109,11 @@ export default function WhatsappCustomerModal({ isOpen, onClose, order }) {
               <h3 className="font-extrabold text-gray-900 text-base flex items-center gap-2">
                 Kirim WhatsApp ke Customer
                 <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
-                  Official PAS
+                  Fonnte
                 </span>
               </h3>
               <p className="text-xs text-gray-500">
-                Pesanan <span className="font-mono font-bold text-gray-700">#{orderId}</span> • {customerName}
+                Pesanan <span className="font-mono font-bold text-gray-700">{orderId}</span> • {customerName}
               </p>
             </div>
           </div>
@@ -141,7 +150,7 @@ export default function WhatsappCustomerModal({ isOpen, onClose, order }) {
           {/* Quick Presets */}
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-              Template Pesan Resmi:
+              Template Pesan:
             </label>
             <div className="flex flex-wrap gap-2">
               {presets.map((preset, idx) => (

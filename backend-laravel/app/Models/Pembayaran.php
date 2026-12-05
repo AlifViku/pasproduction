@@ -11,6 +11,12 @@ class Pembayaran extends Model
 
     public const STATUS = ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Lunas', 'Ditolak'];
 
+    protected $attributes = [
+        'status_pembayaran' => 'Menunggu Pembayaran',
+        'payment_gateway' => 'bypass',
+        'sisa_tagihan' => 0,
+    ];
+
     protected $fillable = [
         'pesanan_id',
         'pelanggan_id',

@@ -9,11 +9,11 @@ class Produk extends Model
 {
     protected $table = 'produk';
 
-    protected $fillable = ['nama_produk', 'harga_dasar', 'tipe_lengan'];
+    protected $fillable = ['nama_produk', 'model', 'tipe_lengan'];
 
-    protected function casts(): array
+    public function harga(): HasMany
     {
-        return ['harga_dasar' => 'decimal:2'];
+        return $this->hasMany(HargaProduk::class)->orderBy('jenis_bahan')->orderBy('jenis_sablon')->orderBy('min_kuantitas');
     }
 
     public function pesanan(): HasMany

@@ -20,12 +20,14 @@ export default function CustomerLayout() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 
-  const navLinks = currentUser ? [
+  const navLinks = currentUser?.role === 'admin' ? [
+    { name: 'Panel Admin', path: '/admin' },
+  ] : currentUser ? [
     { name: 'Dashboard', path: '/dashboard' },
     { name: 'Desain 3D', path: '/design' },
     { name: 'Pesan', path: '/order' },
@@ -42,7 +44,7 @@ export default function CustomerLayout() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between h-20 items-center">
               <div className="flex items-center">
-                <Link to={currentUser ? '/dashboard' : '/'} className="flex items-center gap-3 font-extrabold text-2xl tracking-tight text-gray-900 group">
+                <Link to={!currentUser ? '/' : currentUser.role === 'admin' ? '/admin' : '/dashboard'} className="flex items-center gap-3 font-extrabold text-2xl tracking-tight text-gray-900 group">
                   <div className="bg-gradient-brand p-2 rounded-xl text-white group-hover:rotate-12 transition-transform duration-300">
                     <Shirt className="h-6 w-6" />
                   </div>
@@ -69,7 +71,7 @@ export default function CustomerLayout() {
                     className="flex items-center gap-2 text-gray-700 hover:text-[#aa3bff] transition-colors bg-white border shadow-sm px-4 py-2 rounded-full hover-lift"
                   >
                     <User className="w-4 h-4" /> 
-                    <span>{currentUser.name.split(' ')[0]}</span>
+                    <span>{currentUser.nama.split(' ')[0]}</span>
                     <ChevronDown className="w-4 h-4 text-gray-400" />
                   </button>
 

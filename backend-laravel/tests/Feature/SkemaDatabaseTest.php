@@ -19,7 +19,7 @@ class SkemaDatabaseTest extends TestCase
     private function buatPesananLengkap(): Pesanan
     {
         $pelanggan = User::factory()->create();
-        $produk = Produk::create(['nama_produk' => 'Kaos Lengan Pendek', 'harga_dasar' => 50000, 'tipe_lengan' => 'short']);
+        $produk = Produk::create(['nama_produk' => 'Kaos Oblong Lengan Pendek', 'tipe_lengan' => 'short']);
         $desain = Desain3D::create([
             'pelanggan_id' => $pelanggan->id,
             'warna_dasar' => '#ffffff',

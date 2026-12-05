@@ -1,4 +1,6 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { useStore } from './store/useStore';
 import CustomerLayout from './components/layouts/CustomerLayout';
 import AdminLayout from './components/layouts/AdminLayout';
 import Home from './pages/customer/Home';
@@ -18,40 +20,62 @@ import AdminFinances from './pages/admin/AdminFinances';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import Profile from './pages/auth/Profile';
+import LupaPassword from './pages/auth/LupaPassword';
+import ResetPassword from './pages/auth/ResetPassword';
 import CustomerDashboard from './pages/customer/CustomerDashboard';
 
+function WajibMasuk({ role }) {
+  const currentUser = useStore(state => state.currentUser);
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (role && currentUser.role !== role) return <Navigate to={currentUser.role === 'admin' ? '/admin' : '/dashboard'} replace />;
+  return <Outlet />;
+}
+
 function App() {
+  const segarkanUser = useStore(state => state.segarkanUser);
+
+  useEffect(() => {
+    segarkanUser();
+  }, [segarkanUser]);
+
   return (
     <BrowserRouter>
       <Routes>
         {/* Auth Routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        
+        <Route path="/lupa-password" element={<LupaPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+
         {/* Customer Routes */}
         <Route path="/" element={<CustomerLayout />}>
           <Route index element={<Home />} />
-          <Route path="dashboard" element={<CustomerDashboard />} />
-          <Route path="design" element={<Design3D />} />
-          <Route path="order" element={<OrderForm />} />
-          <Route path="status" element={<OrderStatus />} />
-          <Route path="profile" element={<Profile />} />
-          <Route path="preview/:id" element={<AdminDesignPreview />} />
+          <Route element={<WajibMasuk />}>
+            <Route path="profile" element={<Profile />} />
+          </Route>
+          <Route element={<WajibMasuk role="customer" />}>
+            <Route path="dashboard" element={<CustomerDashboard />} />
+            <Route path="design" element={<Design3D />} />
+            <Route path="order" element={<OrderForm />} />
+            <Route path="status" element={<OrderStatus />} />
+            <Route path="preview/:id" element={<AdminDesignPreview />} />
+          </Route>
         </Route>
 
         {/* Admin Routes */}
-        <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<AdminDashboard />} />
-          <Route path="products" element={<AdminProducts />} />
-          <Route path="orders" element={<AdminOrders />} />
-          <Route path="orders/preview/:id" element={<AdminDesignPreview />} />
-          <Route path="payments" element={<AdminPayments />} />
-          <Route path="status" element={<AdminOrderStatus />} />
-          <Route path="finances" element={<AdminFinances />} />
-          {/* Legacy routes, kept just in case */}
-          <Route path="designs" element={<AdminDesigns />} />
-          <Route path="customers" element={<AdminCustomers />} />
-          <Route path="settings" element={<AdminSettings />} />
+        <Route element={<WajibMasuk role="admin" />}>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="orders/preview/:id" element={<AdminDesignPreview />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route path="status" element={<AdminOrderStatus />} />
+            <Route path="finances" element={<AdminFinances />} />
+            <Route path="designs" element={<AdminDesigns />} />
+            <Route path="customers" element={<AdminCustomers />} />
+            <Route path="settings" element={<AdminSettings />} />
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>

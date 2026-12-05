@@ -5,6 +5,9 @@ import { OrbitControls, Environment, ContactShadows, useGLTF, useTexture, Decal 
 import { ArrowLeft, Box, Save, Edit3, X } from 'lucide-react';
 import { HexColorPicker } from "react-colorful";
 import { useStore } from '../../store/useStore';
+import { api } from '../../lib/api';
+import { desainKeEditor, editorKeFormData } from '../../lib/desain';
+import { FullDesignDecal } from '../customer/Design3D';
 import * as THREE from 'three';
 
 // Icons for tools
@@ -144,7 +147,8 @@ function CameraController({ resetTrigger }) {
 function ShirtModel({ 
   color, logoImage, patternFrontImage, patternBackImage, viewMode, isEditing, onMeshClick, 
   decalPos, decalRot, logoScale, patternFrontScale, patternBackScale, logoRotation, patternFrontRotation, patternBackRotation, logoFlipX, patternFrontFlipX, patternBackFlipX,
-  textValue, textColor, textFont, textPos, textRot, textScale, textRotation, textFlipX
+  textValue, textColor, textFont, textPos, textRot, textScale, textRotation, textFlipX,
+  fullDesignFront, fullDesignBack, fullDesignFrontScale, fullDesignBackScale, fullDesignFrontFlipX, fullDesignBackFlipX
 }) {
   const { nodes } = useGLTF('/shirt_baked.glb');
   const groupRef = useRef();
@@ -176,6 +180,8 @@ function ShirtModel({
              {i === 0 && textValue !== '' && <TextDecalCanvas text={textValue} color={textColor} font={textFont} pos={textPos} rot={textRot} scale={textScale} angle={textRotation} flipX={textFlipX} />}
              {i === 0 && patternFrontImage && <PatternDecal url={patternFrontImage} tileScale={patternFrontScale} rotAngle={patternFrontRotation} flipX={patternFrontFlipX} position={[0, 0, 0.15]} rotation={[0, 0, 0]} depth={0.3} />}
              {i === 0 && patternBackImage && <PatternDecal url={patternBackImage} tileScale={patternBackScale} rotAngle={patternBackRotation} flipX={patternBackFlipX} position={[0, 0, -0.15]} rotation={[0, Math.PI, 0]} depth={0.3} />}
+             {i === 0 && fullDesignFront && <FullDesignDecal url={fullDesignFront} side="front" scale={fullDesignFrontScale} flipX={fullDesignFrontFlipX} />}
+             {i === 0 && fullDesignBack && <FullDesignDecal url={fullDesignBack} side="back" scale={fullDesignBackScale} flipX={fullDesignBackFlipX} />}
           </mesh>
         </group>
       ))}
@@ -265,17 +271,23 @@ function CustomSizeDisplay({ size }) {
 // ----------------------------------------------------------------------
 
 export default function AdminDesignPreview() {
-  const { id } = useParams(); // Order ID
+  const { id } = useParams(); // ID pesanan
   const navigate = useNavigate();
   
-  const orders = useStore(state => state.orders);
-  const designs = useStore(state => state.designs);
-  const updateDesign = useStore(state => state.updateDesign);
   const currentUser = useStore(state => state.currentUser);
   const isAdmin = currentUser?.role === 'admin';
   
-  const order = orders.find(o => o.id === id);
-  const originalDesign = designs.find(d => d.id === order?.designId);
+  const [order, setOrder] = useState(null);
+  const [memuat, setMemuat] = useState(true);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const originalDesign = order?.desain ? desainKeEditor(order.desain) : null;
+
+  useEffect(() => {
+    api.get(isAdmin ? `/admin/pesanan/${id}` : `/pesanan/${id}`)
+      .then(res => setOrder(res.data))
+      .catch(() => setOrder(null))
+      .finally(() => setMemuat(false));
+  }, [id, isAdmin]);
 
   // -- View Mode States --
   const [showMeasurements, setShowMeasurements] = useState(true);
@@ -298,6 +310,12 @@ export default function AdminDesignPreview() {
   const [patternBackRotation, setPatternBackRotation] = useState(0);
   const [patternFrontFlipX, setPatternFrontFlipX] = useState(false);
   const [patternBackFlipX, setPatternBackFlipX] = useState(false);
+  const [fullDesignFront, setFullDesignFront] = useState(null);
+  const [fullDesignBack, setFullDesignBack] = useState(null);
+  const [fullDesignFrontScale, setFullDesignFrontScale] = useState(0.38);
+  const [fullDesignBackScale, setFullDesignBackScale] = useState(0.38);
+  const [fullDesignFrontFlipX, setFullDesignFrontFlipX] = useState(false);
+  const [fullDesignBackFlipX, setFullDesignBackFlipX] = useState(false);
   const [textValue, setTextValue] = useState('');
   const [textColor, setTextColor] = useState('#ffffff');
   const [textFont, setTextFont] = useState('sans-serif');
@@ -315,27 +333,43 @@ export default function AdminDesignPreview() {
 
   // Initialize edit states when design is found
   useEffect(() => {
-    if (originalDesign && !isEditing) {
-      setColor(originalDesign.color || '#111111');
-      setLogoImage(originalDesign.logoImage || null);
-      setPatternFrontImage(originalDesign.patternFrontImage || null);
-      setPatternBackImage(originalDesign.patternBackImage || null);
-      setPatternFrontScale(originalDesign.patternFrontScale || 1);
-      setPatternBackScale(originalDesign.patternBackScale || 1);
-      setPatternFrontRotation(originalDesign.patternFrontRotation || 0);
-      setPatternBackRotation(originalDesign.patternBackRotation || 0);
-      setPatternFrontFlipX(originalDesign.patternFrontFlipX || false);
-      setPatternBackFlipX(originalDesign.patternBackFlipX || false);
-      setTextValue(originalDesign.textValue || '');
-      setTextColor(originalDesign.textColor || '#ffffff');
-      setTextFont(originalDesign.textFont || 'sans-serif');
-      setTextPos(originalDesign.textPos || [0.08, 0.08, 0.12]);
-      setTextRot(originalDesign.textRot || [0, 0, 0]);
-      setTextScale(originalDesign.textScale || 0.2);
-      setTextRotation(originalDesign.textRotation || 0);
-      setTextFlipX(originalDesign.textFlipX || false);
-    }
-  }, [originalDesign, isEditing]);
+    if (!order?.desain || isEditing) return;
+    // Batal edit (isEditing kembali false) juga memakai efek ini untuk mengembalikan desain tersimpan.
+    const d = desainKeEditor(order.desain);
+    setColor(d.color || '#111111');
+    setLogoImage(d.logoImage || null);
+    setPatternFrontImage(d.patternFrontImage || null);
+    setPatternBackImage(d.patternBackImage || null);
+    setPatternFrontScale(d.patternFrontScale || 1);
+    setPatternBackScale(d.patternBackScale || 1);
+    setPatternFrontRotation(d.patternFrontRotation || 0);
+    setPatternBackRotation(d.patternBackRotation || 0);
+    setPatternFrontFlipX(d.patternFrontFlipX || false);
+    setPatternBackFlipX(d.patternBackFlipX || false);
+    setDecalPos(d.decalPos || [-0.08, 0.08, 0.12]);
+    setDecalRot(d.decalRot || [0, 0, 0]);
+    setLogoScale(d.logoScale || 0.12);
+    setLogoRotation(d.logoRotation || 0);
+    setLogoFlipX(d.logoFlipX || false);
+    setFullDesignFront(d.fullDesignFront || null);
+    setFullDesignBack(d.fullDesignBack || null);
+    setFullDesignFrontScale(d.fullDesignFrontScale || 0.38);
+    setFullDesignBackScale(d.fullDesignBackScale || 0.38);
+    setFullDesignFrontFlipX(d.fullDesignFrontFlipX || false);
+    setFullDesignBackFlipX(d.fullDesignBackFlipX || false);
+    setTextValue(d.textValue || '');
+    setTextColor(d.textColor || '#ffffff');
+    setTextFont(d.textFont || 'sans-serif');
+    setTextPos(d.textPos || [0.08, 0.08, 0.12]);
+    setTextRot(d.textRot || [0, 0, 0]);
+    setTextScale(d.textScale || 0.2);
+    setTextRotation(d.textRotation || 0);
+    setTextFlipX(d.textFlipX || false);
+  }, [order, isEditing]);
+
+  if (memuat) {
+    return <div className="min-h-screen flex items-center justify-center bg-gray-50 text-gray-500">Memuat desain...</div>;
+  }
 
   if (!order || !originalDesign) {
     return (
@@ -390,32 +424,43 @@ export default function AdminDesignPreview() {
     }
   };
 
-  const handleSaveEdit = () => {
-    updateDesign(originalDesign.id, {
-      color,
-      logoImage,
-      patternFrontImage, patternBackImage,
-      decalPos,
-      decalRot,
-      logoScale,
-      logoRotation,
-      logoFlipX,
-      patternFrontScale, patternBackScale,
-      patternFrontRotation, patternBackRotation,
-      patternFrontFlipX, patternBackFlipX,
-      textValue,
-      textColor,
-      textFont,
-      textPos,
-      textRot,
-      textScale,
-      textRotation,
-      textFlipX,
-      isEditedByAdmin: true,
-      lastEditedAt: new Date().toISOString(),
-    });
-    alert('Perubahan desain berhasil disimpan!');
-    setIsEditing(false);
+  const handleSaveEdit = async () => {
+    setMenyimpan(true);
+    try {
+      const fd = await editorKeFormData({
+        color,
+        sleeve: originalDesign.sleeve,
+        logoImage,
+        patternFrontImage, patternBackImage,
+        fullDesignFront, fullDesignBack,
+        decalPos,
+        decalRot,
+        logoScale,
+        logoRotation,
+        logoFlipX,
+        patternFrontScale, patternBackScale,
+        patternFrontRotation, patternBackRotation,
+        patternFrontFlipX, patternBackFlipX,
+        fullDesignFrontScale, fullDesignBackScale,
+        fullDesignFrontFlipX, fullDesignBackFlipX,
+        textValue,
+        textColor,
+        textFont,
+        textPos,
+        textRot,
+        textScale,
+        textRotation,
+        textFlipX,
+      }, originalDesign);
+      const res = await api.post(`/admin/desain/${order.desain.id}`, fd);
+      setOrder({ ...order, desain: res.data });
+      setIsEditing(false);
+      alert('Perubahan desain berhasil disimpan.');
+    } catch (err) {
+      alert(`Desain gagal disimpan: ${err.message}`);
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   const colors = [
@@ -424,14 +469,9 @@ export default function AdminDesignPreview() {
     '#4b5563', '#9ca3af', '#ffffff'
   ];
 
-  let currentSize = null;
-  if (order.items && order.items[selectedItemIdx]) {
-    if (order.items[selectedItemIdx].type === 'custom') {
-      currentSize = order.items[selectedItemIdx].customSize;
-    }
-  } else if (order.sizeType === 'custom') {
-    currentSize = order.customSize;
-  }
+  const ukuranCustom = (d) => ({ panjangBadan: d.panjang_badan, lebarDada: d.lebar_dada, panjangLengan: d.panjang_lengan, lebarBahu: d.lebar_bahu });
+  const items = order.detail || [];
+  const currentSize = items[selectedItemIdx]?.tipe_ukuran === 'custom' ? ukuranCustom(items[selectedItemIdx]) : null;
 
   return (
     <div className="fixed inset-0 z-[100] bg-gray-900 overflow-hidden flex flex-col">
@@ -455,7 +495,7 @@ export default function AdminDesignPreview() {
           </button>
           <div>
             <h1 className="font-bold text-lg leading-tight">Preview Desain 3D</h1>
-            <p className="text-xs text-gray-300">Pesanan: {order.id} {isAdmin && `• Customer: ${order.customerName}`}</p>
+            <p className="text-xs text-gray-300">Pesanan: {order.kode_pesanan} {isAdmin && `• Customer: ${order.pelanggan?.nama}`}</p>
           </div>
         </div>
         
@@ -477,9 +517,10 @@ export default function AdminDesignPreview() {
                 </button>
                 <button 
                   onClick={handleSaveEdit}
-                  className="text-white text-sm bg-[#aa3bff] hover:bg-[#9228e6] px-5 py-2 rounded-full shadow-lg shadow-[#aa3bff]/30 transition-colors flex items-center gap-2 font-bold"
+                  disabled={menyimpan}
+                  className="text-white text-sm bg-[#aa3bff] hover:bg-[#9228e6] px-5 py-2 rounded-full shadow-lg shadow-[#aa3bff]/30 transition-colors flex items-center gap-2 font-bold disabled:opacity-60"
                 >
-                  <Save className="w-4 h-4" /> Simpan Perubahan
+                  <Save className="w-4 h-4" /> {menyimpan ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
               </>
             ) : (
@@ -533,6 +574,12 @@ export default function AdminDesignPreview() {
               textScale={textScale}
               textRotation={textRotation * (Math.PI / 180)}
               textFlipX={textFlipX}
+              fullDesignFront={fullDesignFront}
+              fullDesignBack={fullDesignBack}
+              fullDesignFrontScale={fullDesignFrontScale}
+              fullDesignBackScale={fullDesignBackScale}
+              fullDesignFrontFlipX={fullDesignFrontFlipX}
+              fullDesignBackFlipX={fullDesignBackFlipX}
             />
           </Suspense>
           <ContactShadows position={[0, -1.8, 0]} opacity={0.5} scale={10} blur={2} far={3} />
@@ -791,47 +838,31 @@ export default function AdminDesignPreview() {
               </div>
             </div>
             
-            {order.items ? (
-              <div className="space-y-4">
-                {order.items.map((item, idx) => (
-                  <div 
-                    key={idx} 
-                    onClick={() => setSelectedItemIdx(idx)}
-                    className={`rounded-xl p-3 border transition-all cursor-pointer ${
-                      selectedItemIdx === idx 
-                        ? 'bg-blue-50/80 border-[#aa3bff] shadow-md ring-1 ring-[#aa3bff]' 
-                        : 'bg-gray-50 border-gray-100 hover:bg-gray-100'
-                    }`}
-                  >
-                    <div className="font-bold text-gray-800 mb-3 flex justify-between items-center">
-                      <span className={selectedItemIdx === idx ? 'text-[#aa3bff]' : ''}>Pakaian {idx + 1}</span>
-                      <span className="text-white bg-[#aa3bff] px-2 py-0.5 rounded-full text-xs">{item.quantity} pcs</span>
-                    </div>
-                    {item.type === 'custom' ? (
-                      <CustomSizeDisplay size={item.customSize} />
-                    ) : (
-                      <div className={`text-sm font-medium p-2 rounded border ${selectedItemIdx === idx ? 'bg-white/60 border-blue-200' : 'bg-white border-gray-200 text-gray-600'}`}>
-                        Ukuran Standar: <span className="font-bold text-gray-900 text-base">{item.size}</span>
-                      </div>
-                    )}
+            <div className="space-y-4">
+              {items.map((item, idx) => (
+                <div 
+                  key={item.id} 
+                  onClick={() => setSelectedItemIdx(idx)}
+                  className={`rounded-xl p-3 border transition-all cursor-pointer ${
+                    selectedItemIdx === idx 
+                      ? 'bg-blue-50/80 border-[#aa3bff] shadow-md ring-1 ring-[#aa3bff]' 
+                      : 'bg-gray-50 border-gray-100 hover:bg-gray-100'
+                  }`}
+                >
+                  <div className="font-bold text-gray-800 mb-3 flex justify-between items-center">
+                    <span className={selectedItemIdx === idx ? 'text-[#aa3bff]' : ''}>Pakaian {idx + 1}</span>
+                    <span className="text-white bg-[#aa3bff] px-2 py-0.5 rounded-full text-xs">{item.kuantitas} pcs</span>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                <div className="font-bold text-gray-800 mb-3 flex justify-between items-center">
-                    <span>Total Pesanan</span>
-                    <span className="text-white bg-[#aa3bff] px-2 py-0.5 rounded-full text-xs">{order.quantity} pcs</span>
-                </div>
-                {order.sizeType === 'custom' ? (
-                    <CustomSizeDisplay size={order.customSize} />
-                ) : (
-                    <div className="text-sm font-medium text-gray-600 bg-white p-2 rounded border border-gray-200">
-                      Ukuran Standar: <span className="font-bold text-gray-900 text-base">{order.size}</span>
+                  {item.tipe_ukuran === 'custom' ? (
+                    <CustomSizeDisplay size={ukuranCustom(item)} />
+                  ) : (
+                    <div className={`text-sm font-medium p-2 rounded border ${selectedItemIdx === idx ? 'bg-white/60 border-blue-200' : 'bg-white border-gray-200 text-gray-600'}`}>
+                      Ukuran Standar: <span className="font-bold text-gray-900 text-base">{item.ukuran}</span>
                     </div>
-                )}
-              </div>
-            )}
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

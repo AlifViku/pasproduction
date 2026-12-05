@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useStore } from '../../store/useStore';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 import {
   MessageSquare,
   RefreshCw,
@@ -13,37 +12,37 @@ import {
   EyeOff,
   Send,
   ExternalLink,
-  ShieldCheck,
   CheckCircle2,
   FileText,
-  Tag,
   Settings2,
-  Clock,
   Radio,
+  Landmark,
+  Sparkles,
 } from 'lucide-react';
-import {
-  getFonnteToken,
-  setFonnteToken,
-  getAdminWhatsappPhone,
-  setAdminWhatsappPhone,
-  getFonnteSettings,
-  setFonnteSettings,
-  checkDeviceStatus,
-  sendWhatsappMessage,
-  formatWhatsappNumber,
-} from '../../services/fonnteService';
+import { api } from '../../lib/api';
+import { rupiah, tanggal, labelUkuran } from '../../lib/format';
+
+const PREFERENSI = [
+  { key: 'pelanggan_pesanan_baru', label: <>Kirim rincian invoice ke <strong>Customer</strong> saat pesanan baru dibuat</> },
+  { key: 'admin_pesanan_baru', label: <>Kirim alert ke <strong>Admin</strong> saat pesanan baru masuk</> },
+  { key: 'pelanggan_pembayaran', label: <>Kirim notifikasi ke <strong>Customer</strong> saat pembayaran diterima/ditolak</> },
+  { key: 'pelanggan_status', label: <>Kirim notifikasi ke <strong>Customer</strong> saat status produksi di-update</> },
+  { key: 'admin_bukti_pelunasan', label: <>Kirim alert ke <strong>Admin</strong> saat customer mengunggah bukti pelunasan</>, lebar: true },
+];
 
 export default function AdminSettings() {
-  const products = useStore((state) => state.products);
-  const updateProductPrice = useStore((state) => state.updateProductPrice);
-  const orders = useStore((state) => state.orders);
-
-  // Fonnte State
-  const [token, setToken] = useState(getFonnteToken());
-  const [adminPhone, setAdminPhone] = useState(getAdminWhatsappPhone());
+  // Token Fonnte dan API key Gemini tidak pernah dikirim balik oleh backend; yang diketahui hanya sudah terisi atau belum.
+  const [pengaturan, setPengaturan] = useState(null);
+  const [token, setToken] = useState('');
+  const [adminPhone, setAdminPhone] = useState('');
   const [showToken, setShowToken] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [fonnteSettings, setLocalSettings] = useState(getFonnteSettings());
+  const [galat, setGalat] = useState('');
+
+  const [rekening, setRekening] = useState('');
+  const [geminiKey, setGeminiKey] = useState('');
+  const [geminiModel, setGeminiModel] = useState('');
+  const [simpanLainBerhasil, setSimpanLainBerhasil] = useState(false);
 
   // Device status state
   const [deviceInfo, setDeviceInfo] = useState(null);
@@ -51,129 +50,124 @@ export default function AdminSettings() {
   const [deviceError, setDeviceError] = useState(null);
 
   // Test message state
-  const [testTarget, setTestTarget] = useState(adminPhone || '');
-  const [testMessage, setTestMessage] = useState(
-    `╭────────────────────────────╮\n  ✨ *PAS PRODUCTION* ✨\n  _Uji Coba WhatsApp Gateway_\n╰────────────────────────────╯\n\nHalo! Pesan ini merupakan konfirmasi bahwa sistem notifikasi WhatsApp resmi *PAS Production* telah berhasil terhubung dan siap beroperasi dengan sempurna. 👕🎉`
-  );
+  const [testTarget, setTestTarget] = useState('');
+  const [testMessage, setTestMessage] = useState('Tes notifikasi WhatsApp PAS Production. Kalau pesan ini masuk, koneksi Fonnte sudah jalan.');
   const [sendingTest, setSendingTest] = useState(false);
   const [testResult, setTestResult] = useState(null);
 
-  // Load device status on mount
-  useEffect(() => {
-    handleCheckDevice();
-  }, []);
-
-  const handleSaveFonnte = (e) => {
-    e.preventDefault();
-    setFonnteToken(token);
-    setAdminWhatsappPhone(adminPhone);
-    setFonnteSettings(fonnteSettings);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
-    handleCheckDevice();
-  };
-
-  const handleToggleSetting = (key) => {
-    const updated = { ...fonnteSettings, [key]: !fonnteSettings[key] };
-    setLocalSettings(updated);
-    setFonnteSettings(updated);
+  const terapkan = (p) => {
+    setPengaturan(p);
+    setAdminPhone(p.admin_whatsapp_phone || '');
+    setRekening(p.info_rekening || '');
+    setGeminiModel(p.gemini_model || p.pilihan_model_gemini[0]);
   };
 
   const handleCheckDevice = async () => {
     setCheckingDevice(true);
     setDeviceError(null);
     try {
-      const res = await checkDeviceStatus(token);
-      if (res.success) {
-        setDeviceInfo(res);
-      } else {
-        setDeviceInfo(res.raw || null);
-        setDeviceError(res.message);
-      }
+      const res = await api.post('/admin/pengaturan/cek-perangkat');
+      setDeviceInfo(res);
+      if (!res.terhubung) setDeviceError(res.pesan);
     } catch (err) {
-      setDeviceError(err?.message || 'Gagal memeriksa status Fonnte.');
+      setDeviceError(err.message);
     } finally {
       setCheckingDevice(false);
     }
   };
 
+  useEffect(() => {
+    api.get('/admin/pengaturan')
+      .then(p => {
+        terapkan(p);
+        setTestTarget(p.admin_whatsapp_phone || '');
+        if (p.fonnte_token_terisi) handleCheckDevice();
+      })
+      .catch(err => setGalat(err.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const simpan = async (data) => {
+    const p = await api.put('/admin/pengaturan', data);
+    terapkan(p);
+    return p;
+  };
+
+  const handleSaveFonnte = async (e) => {
+    e.preventDefault();
+    setGalat('');
+    try {
+      await simpan({ fonnte_token: token.trim() || null, admin_whatsapp_phone: adminPhone.trim() || null });
+      setToken('');
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2500);
+      handleCheckDevice();
+    } catch (err) {
+      setGalat(err.message);
+    }
+  };
+
+  const handleToggleSetting = async (key) => {
+    try {
+      await simpan({ preferensi_notifikasi: { [key]: !pengaturan.preferensi_notifikasi[key] } });
+    } catch (err) {
+      setGalat(err.message);
+    }
+  };
+
+  const handleSimpanLain = async (e) => {
+    e.preventDefault();
+    setGalat('');
+    try {
+      await simpan({ info_rekening: rekening.trim() || null, gemini_api_key: geminiKey.trim() || null, gemini_model: geminiModel });
+      setGeminiKey('');
+      setSimpanLainBerhasil(true);
+      setTimeout(() => setSimpanLainBerhasil(false), 2500);
+    } catch (err) {
+      setGalat(err.message);
+    }
+  };
+
   const handleSendTestMessage = async (e) => {
     e.preventDefault();
-    if (!testTarget.trim()) {
-      setTestResult({ type: 'error', text: 'Nomor tujuan wajib diisi.' });
-      return;
-    }
-    if (!testMessage.trim()) {
-      setTestResult({ type: 'error', text: 'Isi pesan tidak boleh kosong.' });
-      return;
-    }
-
     setSendingTest(true);
     setTestResult(null);
-
-    const res = await sendWhatsappMessage({
-      target: testTarget,
-      message: testMessage,
-      token,
-    });
-
-    setSendingTest(false);
-    if (res.success) {
-      setTestResult({
-        type: 'success',
-        text: `Berhasil terkirim ke WhatsApp ${formatWhatsappNumber(testTarget)}!`,
-      });
-    } else {
-      setTestResult({
-        type: 'error',
-        text: res.message || 'Gagal mengirim. Pastikan status WhatsApp "connect" di dashboard gateway.',
-      });
+    try {
+      const res = await api.post('/admin/whatsapp/kirim', { nomor: testTarget.trim(), pesan: testMessage.trim() });
+      setTestResult({ type: 'success', text: res.message });
+    } catch (err) {
+      setTestResult({ type: 'error', text: err.message });
+    } finally {
+      setSendingTest(false);
     }
   };
 
-  const handlePriceChange = (id, price) => {
-    updateProductPrice(id, parseInt(price));
-    alert('Harga berhasil diubah!');
+  const handleGenerateReport = async () => {
+    try {
+      const res = await api.get('/admin/pesanan', { per_halaman: 500 });
+      const doc = new jsPDF();
+      doc.text('Laporan Pemesanan PAS Production', 14, 15);
+      autoTable(doc, {
+        startY: 25,
+        head: [['Kode', 'Tanggal', 'Customer', 'Produk', 'Ukuran', 'Jumlah', 'Total', 'Status']],
+        body: res.data.map((o) => [
+          o.kode_pesanan,
+          tanggal(o.tanggal_pesanan),
+          o.pelanggan?.nama || '-',
+          o.produk?.nama_produk || '-',
+          (o.detail || []).map(d => `${d.kuantitas}x ${labelUkuran(d)}`).join(', '),
+          `${o.total_kuantitas} pcs`,
+          rupiah(o.total_harga),
+          o.status_pesanan,
+        ]),
+      });
+      doc.save('Laporan_PAS_Production.pdf');
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
-  const handleGenerateReport = () => {
-    const doc = new jsPDF();
-    doc.text('Laporan Pemesanan PAS Production', 14, 15);
-    const tableBody = orders.map((o) => {
-      let sizeInfo = '';
-      if (o.items) {
-        sizeInfo = o.items
-          .map((item) => {
-            if (item.type === 'standard') return `${item.quantity}x ${item.size}`;
-            return `${item.quantity}x Cust(PB:${item.customSize.panjangBadan})`;
-          })
-          .join(', ');
-      } else {
-        sizeInfo = o.sizeType === 'custom' ? `Custom` : o.size;
-      }
-
-      return [
-        o.id,
-        new Date(o.createdAt).toLocaleDateString('id-ID'),
-        o.customerName,
-        o.productName || 'Standar',
-        sizeInfo,
-        `${o.quantity} pcs`,
-        `Rp ${o.totalPrice ? o.totalPrice.toLocaleString('id-ID') : '-'}`,
-        o.status,
-      ];
-    });
-
-    doc.autoTable({
-      startY: 25,
-      head: [['ID', 'Tanggal', 'Customer', 'Produk', 'Ukuran', 'Jumlah', 'Total', 'Status']],
-      body: tableBody,
-    });
-
-    doc.save('Laporan_PAS_Production.pdf');
-  };
-
-  const isConnected = deviceInfo?.deviceStatus === 'connect';
+  const isConnected = !!deviceInfo?.terhubung;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-6xl">
@@ -183,8 +177,9 @@ export default function AdminSettings() {
           Pengaturan Sistem & Integrasi
         </h2>
         <p className="mt-1 text-gray-500 font-medium">
-          Kelola konfigurasi WhatsApp Gateway Fonnte, tarif produk, dan unduh laporan pemesanan.
+          Kelola WhatsApp Gateway Fonnte, rekening pembayaran, Gemini AI, dan unduh laporan pemesanan.
         </p>
+        {galat && <p className="mt-2 text-sm font-semibold text-red-600" role="alert">{galat}</p>}
       </div>
 
       {/* SECTION 1: FONNTE WHATSAPP GATEWAY */}
@@ -201,11 +196,11 @@ export default function AdminSettings() {
                   Integrasi WhatsApp Gateway (Fonnte API)
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Aktif
+                  {pengaturan?.fonnte_token_terisi ? 'Token tersimpan' : 'Belum diatur'}
                 </span>
               </div>
               <p className="text-sm text-gray-600 mt-0.5">
-                Kirim notifikasi otomatis secara realtime ke WhatsApp pelanggan & tim admin.
+                Kirim notifikasi otomatis ke WhatsApp pelanggan & tim admin.
               </p>
             </div>
           </div>
@@ -240,50 +235,45 @@ export default function AdminSettings() {
                       isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
                     }`}
                   ></span>
-                  {isConnected
+                  {checkingDevice
+                    ? 'MEMERIKSA...'
+                    : isConnected
                     ? 'TERHUBUNG (CONNECT)'
-                    : deviceInfo?.deviceStatus === 'disconnect'
-                    ? 'DISCONNECT (BELUM SCAN QR)'
-                    : 'MEMERIKSA...'}
+                    : deviceInfo
+                    ? 'TIDAK TERHUBUNG'
+                    : 'BELUM DIPERIKSA'}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-gray-600 pt-1">
                 <span>
                   No. WhatsApp:{' '}
-                  <strong className="text-gray-900 font-mono">
-                    {deviceInfo?.device || '6281386826653'}
-                  </strong>
+                  <strong className="text-gray-900 font-mono">{deviceInfo?.perangkat || '-'}</strong>
                 </span>
                 <span>
-                  Paket:{' '}
-                  <strong className="text-gray-900">{deviceInfo?.package || 'Free'}</strong>
+                  Paket: <strong className="text-gray-900">{deviceInfo?.paket || '-'}</strong>
                 </span>
                 <span>
                   Sisa Kuota:{' '}
-                  <strong className="text-emerald-600 font-bold">
-                    {deviceInfo?.quota ?? '1000'} pesan
-                  </strong>
+                  <strong className="text-emerald-600 font-bold">{deviceInfo?.kuota ?? '-'} pesan</strong>
                 </span>
                 <span>
-                  Masa Berlaku:{' '}
-                  <strong className="text-gray-900">{deviceInfo?.expired || '-'}</strong>
+                  Masa Berlaku: <strong className="text-gray-900">{deviceInfo?.kedaluwarsa || '-'}</strong>
                 </span>
               </div>
 
-              {!isConnected && (
+              {deviceError && (
                 <p className="text-xs text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 mt-2 font-medium">
-                  💡 <strong>Catatan:</strong> Status saat ini <em>disconnect</em>. Silakan buka{' '}
-                  <a
-                    href="https://fonnte.com"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline font-bold"
-                  >
+                  {deviceError}
+                </p>
+              )}
+              {deviceInfo && !isConnected && pengaturan?.fonnte_token_terisi && (
+                <p className="text-xs text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 mt-2 font-medium">
+                  Buka{' '}
+                  <a href="https://fonnte.com" target="_blank" rel="noreferrer" className="underline font-bold">
                     fonnte.com
                   </a>{' '}
-                  lalu scan QR Code WhatsApp di menu Device agar pesan dapat langsung terkirim ke
-                  nomor tujuan.
+                  lalu scan QR Code WhatsApp di menu Device supaya pesan bisa terkirim.
                 </p>
               )}
             </div>
@@ -303,45 +293,47 @@ export default function AdminSettings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Token */}
               <div>
-                <label className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <label htmlFor="fonnte-token" className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Key className="w-3.5 h-3.5 text-emerald-600" /> Fonnte API Token
                 </label>
                 <div className="relative">
                   <input
+                    id="fonnte-token"
                     type={showToken ? 'text' : 'password'}
                     value={token}
                     onChange={(e) => setToken(e.target.value)}
-                    placeholder="Masukkan token dari Fonnte..."
+                    placeholder={pengaturan?.fonnte_token_terisi ? 'Token tersimpan. Isi untuk mengganti.' : 'Masukkan token dari Fonnte...'}
                     className="w-full text-sm font-mono px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none bg-white pr-12 transition-all font-semibold"
                   />
                   <button
                     type="button"
                     onClick={() => setShowToken(!showToken)}
+                    aria-label={showToken ? 'Sembunyikan token' : 'Tampilkan token'}
                     className="absolute right-3 top-3 text-gray-400 hover:text-gray-700"
                   >
                     {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1.5">
-                  Token otomatis tersimpan di browser & terbaca dari <code>.env</code>{' '}
-                  (<code>VITE_FONNTE_TOKEN</code>).
+                  Token disimpan terenkripsi di server dan tidak ditampilkan lagi. Kosongkan kalau tidak mau mengganti.
                 </p>
               </div>
 
               {/* Admin Phone */}
               <div>
-                <label className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <label htmlFor="admin-phone" className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Smartphone className="w-3.5 h-3.5 text-emerald-600" /> Nomor WhatsApp Admin (Notifikasi)
                 </label>
                 <input
+                  id="admin-phone"
                   type="text"
                   value={adminPhone}
                   onChange={(e) => setAdminPhone(e.target.value)}
-                  placeholder="Contoh: 081386826653"
+                  placeholder="Contoh: 081234567890"
                   className="w-full text-sm font-mono px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none bg-white transition-all font-semibold"
                 />
                 <p className="text-[11px] text-gray-500 mt-1.5">
-                  Nomor admin yang akan menerima notifikasi otomatis saat pesanan baru masuk atau bukti bayar diunggah.
+                  Menerima notifikasi saat pesanan baru masuk atau bukti pelunasan diunggah. Nomor ini juga dipakai tombol "Tanya CS" di halaman pelanggan.
                 </p>
               </div>
             </div>
@@ -354,55 +346,18 @@ export default function AdminSettings() {
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-medium text-gray-700">
-                <label className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={fonnteSettings.notifyCustomerOnOrder}
-                    onChange={() => handleToggleSetting('notifyCustomerOnOrder')}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Kirim rincian invoice ke <strong>Customer</strong> saat pesanan baru dibuat</span>
-                </label>
-
-                <label className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={fonnteSettings.notifyAdminOnOrder}
-                    onChange={() => handleToggleSetting('notifyAdminOnOrder')}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Kirim alert ke <strong>Admin</strong> saat pesanan baru masuk</span>
-                </label>
-
-                <label className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={fonnteSettings.notifyCustomerOnPayment}
-                    onChange={() => handleToggleSetting('notifyCustomerOnPayment')}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Kirim notifikasi ke <strong>Customer</strong> saat pembayaran diverifikasi/ditolak</span>
-                </label>
-
-                <label className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={fonnteSettings.notifyCustomerOnStatus}
-                    onChange={() => handleToggleSetting('notifyCustomerOnStatus')}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Kirim notifikasi ke <strong>Customer</strong> saat status produksi di-update</span>
-                </label>
-
-                <label className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors sm:col-span-2">
-                  <input
-                    type="checkbox"
-                    checked={fonnteSettings.notifyAdminOnPaymentUpload}
-                    onChange={() => handleToggleSetting('notifyAdminOnPaymentUpload')}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Kirim alert ke <strong>Admin</strong> saat customer mengunggah bukti pembayaran</span>
-                </label>
+                {PREFERENSI.map(({ key, label, lebar }) => (
+                  <label key={key} className={`flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-emerald-300 transition-colors ${lebar ? 'sm:col-span-2' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={!!pengaturan?.preferensi_notifikasi[key]}
+                      disabled={!pengaturan}
+                      onChange={() => handleToggleSetting(key)}
+                      className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
               </div>
             </div>
 
@@ -410,14 +365,15 @@ export default function AdminSettings() {
             <div className="flex items-center gap-4">
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-lg shadow-emerald-600/25 transition-all cursor-pointer hover:-translate-y-0.5"
+                disabled={!pengaturan}
+                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-lg shadow-emerald-600/25 transition-all cursor-pointer hover:-translate-y-0.5 disabled:opacity-50"
               >
                 <Check className="w-4 h-4" /> Simpan Konfigurasi WhatsApp
               </button>
 
               {saveSuccess && (
                 <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 animate-in fade-in flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" /> Konfigurasi berhasil disimpan!
+                  <CheckCircle2 className="w-4 h-4" /> Konfigurasi tersimpan
                 </span>
               )}
             </div>
@@ -430,30 +386,32 @@ export default function AdminSettings() {
               Uji Coba Pengiriman Pesan WhatsApp
             </h4>
             <p className="text-xs text-gray-500 mb-4">
-              Uji apakah API Token dan koneksi Fonnte berjalan dengan mengirim pesan percobaan ke nomor WhatsApp Anda.
+              Kirim pesan percobaan untuk memastikan token dan koneksi Fonnte berjalan.
             </p>
 
             <form onSubmit={handleSendTestMessage} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                <label htmlFor="tes-nomor" className="block text-xs font-semibold text-gray-700 mb-1">
                   Nomor WhatsApp Tujuan
                 </label>
                 <input
+                  id="tes-nomor"
                   type="text"
                   required
                   value={testTarget}
                   onChange={(e) => setTestTarget(e.target.value)}
-                  placeholder="081386826653"
+                  placeholder="081234567890"
                   className="w-full text-xs font-mono px-3.5 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none bg-white font-bold"
                 />
               </div>
 
               <div className="md:col-span-2 flex flex-col sm:flex-row gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  <label htmlFor="tes-pesan" className="block text-xs font-semibold text-gray-700 mb-1">
                     Isi Pesan Uji Coba
                   </label>
                   <input
+                    id="tes-pesan"
                     type="text"
                     required
                     value={testMessage}
@@ -485,6 +443,7 @@ export default function AdminSettings() {
 
             {testResult && (
               <div
+                role="status"
                 className={`mt-4 p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
                   testResult.type === 'success'
                     ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
@@ -503,41 +462,70 @@ export default function AdminSettings() {
         </div>
       </div>
 
-      {/* SECTION 2: PRODUCT PRICING */}
-      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
-        <div className="flex items-center gap-3 mb-6">
+      {/* SECTION 2: REKENING & GEMINI */}
+      <form onSubmit={handleSimpanLain} className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 space-y-6">
+        <div className="flex items-center gap-3">
           <div className="p-3 bg-purple-50 text-[#aa3bff] rounded-xl">
-            <Tag className="w-6 h-6" />
+            <Landmark className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-gray-900">Pengaturan Harga Dasar Produk</h3>
-            <p className="text-sm text-gray-500">Atur harga satuan dasar pakaian yang digunakan pada sistem kalkulator harga.</p>
+            <h3 className="text-xl font-bold text-gray-900">Rekening Pembayaran & Gemini AI</h3>
+            <p className="text-sm text-gray-500">Rekening tampil ke pelanggan saat pelunasan manual. Harga produk diatur di menu Kelola Produk.</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-          {products.map((product) => (
-            <div
-              key={product.id}
-              className="flex items-center justify-between p-4 rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white hover:shadow-sm transition-all"
-            >
-              <div>
-                <div className="font-bold text-gray-900 text-sm">{product.name}</div>
-                <div className="text-xs text-gray-500 font-mono">ID: {product.id}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-gray-500">Rp</span>
-                <input
-                  type="number"
-                  defaultValue={product.basePrice}
-                  onBlur={(e) => handlePriceChange(product.id, e.target.value)}
-                  className="border border-gray-300 rounded-xl px-3 py-1.5 w-32 font-bold text-sm text-gray-900 focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] bg-white outline-none"
-                />
-              </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label htmlFor="rekening" className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2">Info Rekening Transfer</label>
+            <textarea
+              id="rekening"
+              rows={5}
+              value={rekening}
+              onChange={(e) => setRekening(e.target.value)}
+              placeholder={'Contoh:\nBCA 1234567890 a.n. Nama Pemilik'}
+              className="w-full text-sm px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] outline-none bg-white resize-none"
+            />
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="gemini-key" className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#aa3bff]" /> API Key Gemini
+              </label>
+              <input
+                id="gemini-key"
+                type="password"
+                value={geminiKey}
+                onChange={(e) => setGeminiKey(e.target.value)}
+                placeholder={pengaturan?.gemini_api_key_terisi ? 'API key tersimpan. Isi untuk mengganti.' : 'Tempel API key dari Google AI Studio'}
+                className="w-full text-sm font-mono px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] outline-none bg-white"
+              />
             </div>
-          ))}
+            <div>
+              <label htmlFor="gemini-model" className="block text-xs font-extrabold text-gray-700 uppercase tracking-wider mb-2">Model Gemini</label>
+              <select
+                id="gemini-model"
+                value={geminiModel}
+                onChange={(e) => setGeminiModel(e.target.value)}
+                className="w-full text-sm px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] outline-none bg-white"
+              >
+                {(pengaturan?.pilihan_model_gemini || []).map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <p className="text-[11px] text-gray-500 mt-1.5">Kalau model ini gagal, backend otomatis mencoba model lain.</p>
+            </div>
+          </div>
         </div>
-      </div>
+
+        <div className="flex items-center gap-4">
+          <button type="submit" disabled={!pengaturan} className="inline-flex items-center gap-2 bg-gray-900 hover:bg-black text-white font-bold text-sm px-6 py-3 rounded-xl transition-all disabled:opacity-50">
+            <Check className="w-4 h-4" /> Simpan
+          </button>
+          {simpanLainBerhasil && (
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" /> Tersimpan
+            </span>
+          )}
+        </div>
+      </form>
 
       {/* SECTION 3: REPORT GENERATION */}
       <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
@@ -547,7 +535,7 @@ export default function AdminSettings() {
           </div>
           <div>
             <h3 className="text-xl font-bold text-gray-900">Laporan Pemesanan (PDF)</h3>
-            <p className="text-sm text-gray-500">Unduh data rekapitulasi seluruh pesanan produksi ke dalam dokumen PDF resmi.</p>
+            <p className="text-sm text-gray-500">Unduh rekap seluruh pesanan ke dokumen PDF.</p>
           </div>
         </div>
 

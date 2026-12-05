@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
-import { X, Wand2, Crop, RotateCcw, Check, Sparkles, Eye, ShieldCheck, Scissors, Key, AlertCircle } from 'lucide-react';
+import { X, Wand2, Crop, RotateCcw, Check, Sparkles, Eye, ShieldCheck, Scissors, AlertCircle } from 'lucide-react';
 import { extractArtwork } from '../../utils/imageUtils';
-import { extractArtworkWithGemini, getGeminiApiKey } from '../../services/geminiService';
-import GeminiKeyModal from './GeminiKeyModal';
+import { extractArtworkWithGemini } from '../../services/geminiService';
 
-export default function DesignExtractorModal({ isOpen, onClose, originalImage, onApply }) {
+// Hooks ada di komponen isi supaya jumlahnya selalu sama; modal tertutup cukup tidak dirender.
+export default function DesignExtractorModal({ isOpen, originalImage, ...props }) {
   if (!isOpen || !originalImage) return null;
+  return <IsiExtractor originalImage={originalImage} {...props} />;
+}
 
+function IsiExtractor({ onClose, originalImage, onApply }) {
   // Active view tab: 'preview' (clean transparent) or 'crop' (adjust boundary)
   const [activeView, setActiveView] = useState('preview');
 
@@ -26,7 +29,6 @@ export default function DesignExtractorModal({ isOpen, onClose, originalImage, o
   const [isGeminiAnalyzing, setIsGeminiAnalyzing] = useState(false);
   const [geminiInsight, setGeminiInsight] = useState(null);
   const [geminiError, setGeminiError] = useState('');
-  const [showKeyModal, setShowKeyModal] = useState(false);
 
   // Process image whenever parameters change
   useEffect(() => {
@@ -61,12 +63,6 @@ export default function DesignExtractorModal({ isOpen, onClose, originalImage, o
 
   // Google Gemini AI Auto-Extraction
   const handleGeminiAutoExtract = async () => {
-    const key = getGeminiApiKey();
-    if (!key) {
-      setShowKeyModal(true);
-      return;
-    }
-
     setIsGeminiAnalyzing(true);
     setGeminiError('');
 
@@ -230,13 +226,6 @@ export default function DesignExtractorModal({ isOpen, onClose, originalImage, o
                     <Sparkles className="w-4 h-4 text-indigo-600 animate-pulse" />
                     Gemini Flash AI Detection:
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowKeyModal(true)}
-                    className="text-[10px] text-indigo-600 hover:text-indigo-900 font-bold flex items-center gap-1"
-                  >
-                    <Key className="w-3 h-3" /> {getGeminiApiKey() ? 'API Key OK' : 'Atur API Key'}
-                  </button>
                 </div>
 
                 <button
@@ -280,13 +269,6 @@ export default function DesignExtractorModal({ isOpen, onClose, originalImage, o
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
                     <div className="flex-1">
                       <p className="leading-tight">{geminiError}</p>
-                      <button
-                        type="button"
-                        onClick={() => setShowKeyModal(true)}
-                        className="text-xs font-bold text-red-700 underline mt-1 block"
-                      >
-                        Buka Pengaturan API Key
-                      </button>
                     </div>
                   </div>
                 )}
@@ -423,13 +405,6 @@ export default function DesignExtractorModal({ isOpen, onClose, originalImage, o
         </div>
 
       </div>
-
-      {/* Gemini API Key Configuration Modal */}
-      <GeminiKeyModal
-        isOpen={showKeyModal}
-        onClose={() => setShowKeyModal(false)}
-        onSuccess={() => handleGeminiAutoExtract()}
-      />
     </div>
   );
 }

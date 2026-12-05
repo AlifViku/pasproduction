@@ -2,13 +2,13 @@ import { useState, Suspense, useRef, useEffect } from 'react';
 import { HexColorPicker } from "react-colorful";
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, ContactShadows, useGLTF, useTexture, Decal } from '@react-three/drei';
-import { useStore } from '../../store/useStore';
+import { api } from '../../lib/api';
+import { editorKeFormData } from '../../lib/desain';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Sparkles, Key, Check, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Sparkles, Check, AlertCircle } from 'lucide-react';
 import DesignExtractorModal from '../../components/ui/DesignExtractorModal';
-import GeminiKeyModal from '../../components/ui/GeminiKeyModal';
 import DesignColorCustomizer from '../../components/ui/DesignColorCustomizer';
-import { generateGraphicWithGemini, getOutfitFashionCritique, getGeminiApiKey, processFinishedMockupToDecal } from '../../services/geminiService';
+import { generateGraphicWithGemini, getOutfitFashionCritique, processFinishedMockupToDecal } from '../../services/geminiService';
 import swatchIcon from '../../assets/swatch.png';
 import fileIcon from '../../assets/file.png';
 import aiIcon from '../../assets/ai.png';
@@ -156,7 +156,7 @@ function TextDecalCanvas({ text, color, font, pos, rot, scale, angle = 0, flipX 
   );
 }
 
-function FullDesignDecal({ url, side = 'front', scale = 0.38, flipX = false }) {
+export function FullDesignDecal({ url, side = 'front', scale = 0.38, flipX = false }) {
   const texture = useTexture(url);
 
   useEffect(() => {
@@ -307,13 +307,8 @@ export default function Design3D() {
   const [aiSubTab, setAiSubTab] = useState('generate'); // 'generate' | 'stylist'
   const [aiCritique, setAiCritique] = useState(null);
   const [isCritiquing, setIsCritiquing] = useState(false);
-  const [showGeminiKeyModal, setShowGeminiKeyModal] = useState(false);
 
   const handleGenerateAIDesign = async () => {
-    if (!getGeminiApiKey()) {
-      setShowGeminiKeyModal(true);
-      return;
-    }
     if (!aiPrompt.trim()) {
       setAiError('Silakan ketik ide konsep desain terlebih dahulu.');
       return;
@@ -342,10 +337,6 @@ export default function Design3D() {
   };
 
   const handleRunAICritique = async () => {
-    if (!getGeminiApiKey()) {
-      setShowGeminiKeyModal(true);
-      return;
-    }
     setIsCritiquing(true);
     setAiError('');
     try {
@@ -371,10 +362,6 @@ export default function Design3D() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!getGeminiApiKey()) {
-      setShowGeminiKeyModal(true);
-      return;
-    }
 
     setIsOneClickExtracting(true);
     setOneClickError('');
@@ -422,7 +409,7 @@ export default function Design3D() {
     }
   };
   
-  const saveDesign = useStore(state => state.saveDesign);
+  const [menyimpan, setMenyimpan] = useState(false);
   const navigate = useNavigate();
 
   const handleMeshClick = (e) => {
@@ -484,35 +471,41 @@ export default function Design3D() {
     }
   };
 
-  const handleSave = () => {
-    const designId = `DSN-${Math.floor(Math.random() * 10000)}`;
-    saveDesign({
-      id: designId,
-      color,
-      logoImage,
-      patternFrontImage, patternBackImage,
-      fullDesignFront, fullDesignBack,
-      decalPos,
-      decalRot,
-      logoScale,
-      logoRotation,
-      logoFlipX,
-      patternFrontScale, patternBackScale,
-      patternFrontRotation, patternBackRotation,
-      patternFrontFlipX, patternBackFlipX,
-      fullDesignFrontScale, fullDesignBackScale,
-      fullDesignFrontFlipX, fullDesignBackFlipX,
-      textValue,
-      textColor,
-      textPos,
-      textRot,
-      textScale,
-      textRotation,
-      textFlipX,
-      sleeve: 'short'
-    });
-    alert(`Desain berhasil disimpan dengan ID: ${designId}. Silakan lanjut ke form pemesanan.`);
-    navigate('/order', { state: { designId } });
+  const handleSave = async () => {
+    setMenyimpan(true);
+    try {
+      const fd = await editorKeFormData({
+        color,
+        logoImage,
+        patternFrontImage, patternBackImage,
+        fullDesignFront, fullDesignBack,
+        decalPos,
+        decalRot,
+        logoScale,
+        logoRotation,
+        logoFlipX,
+        patternFrontScale, patternBackScale,
+        patternFrontRotation, patternBackRotation,
+        patternFrontFlipX, patternBackFlipX,
+        fullDesignFrontScale, fullDesignBackScale,
+        fullDesignFrontFlipX, fullDesignBackFlipX,
+        textValue,
+        textColor,
+        textFont,
+        textPos,
+        textRot,
+        textScale,
+        textRotation,
+        textFlipX,
+        sleeve: 'short'
+      });
+      const res = await api.post('/desain', fd);
+      navigate('/order', { state: { designId: res.data.id } });
+    } catch (err) {
+      alert(`Desain gagal disimpan: ${err.message}`);
+    } finally {
+      setMenyimpan(false);
+    }
   };
 
   const colors = [
@@ -594,8 +587,8 @@ export default function Design3D() {
 
       {/* Top Right Controls */}
       <div className="absolute top-6 right-6 flex items-center gap-4 z-10">
-        <button onClick={handleSave} className="bg-[#aa3bff] hover:bg-[#9228e6] text-white px-6 py-2.5 rounded-lg font-bold shadow-lg shadow-[#aa3bff]/30 transition-colors">
-          Simpan Desain
+        <button onClick={handleSave} disabled={menyimpan} className="bg-[#aa3bff] hover:bg-[#9228e6] text-white px-6 py-2.5 rounded-lg font-bold shadow-lg shadow-[#aa3bff]/30 transition-colors disabled:opacity-60">
+          {menyimpan ? 'Menyimpan...' : 'Simpan Desain'}
         </button>
         <button onClick={() => navigate(-1)} className="bg-gray-900 hover:bg-black text-white px-6 py-2.5 rounded-lg font-bold shadow-lg transition-colors flex items-center gap-2">
           <ArrowLeft className="w-4 h-4" /> Kembali
@@ -1076,13 +1069,6 @@ export default function Design3D() {
                   </div>
                   <h3 className="font-extrabold text-xs text-gray-900">Gemini Flash AI</h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowGeminiKeyModal(true)}
-                  className="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 bg-blue-50 px-2 py-1 rounded-md"
-                >
-                  <Key className="w-3 h-3" /> {getGeminiApiKey() ? 'API Key OK' : 'Atur Key'}
-                </button>
               </div>
 
               {/* Sub-tab Switcher */}
@@ -1317,12 +1303,6 @@ export default function Design3D() {
         onClose={() => setExtractorModal({ ...extractorModal, isOpen: false })}
         originalImage={extractorModal.imageSrc}
         onApply={handleApplyExtractedDesign}
-      />
-
-      {/* Gemini API Key Configuration Modal */}
-      <GeminiKeyModal
-        isOpen={showGeminiKeyModal}
-        onClose={() => setShowGeminiKeyModal(false)}
       />
 
     </div>

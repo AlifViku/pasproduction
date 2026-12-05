@@ -1,30 +1,21 @@
-import { useEffect } from 'react';
 import { useStore } from '../../store/useStore';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { api } from '../../lib/api';
+import { tanggal, useMuat } from '../../lib/format';
 import { Shirt, ShoppingBag, Clock, ArrowRight, Palette } from 'lucide-react';
 
 export default function CustomerDashboard() {
   const currentUser = useStore(state => state.currentUser);
-  const allOrders = useStore(state => state.orders);
-  
-  const navigate = useNavigate();
+  const { data, memuat, galat } = useMuat(() => api.get('/pesanan'));
 
-  useEffect(() => {
-    if (!currentUser) {
-      navigate('/login');
-    }
-  }, [currentUser, navigate]);
-
-  if (!currentUser) return null;
-
-  const orders = allOrders.filter(o => o.customerId === currentUser?.id);
-  const activeOrders = orders.filter(o => !['Selesai', 'Ditolak'].includes(o.status));
-  const recentOrders = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
+  const orders = data?.data || [];
+  const activeOrders = orders.filter(o => !['Selesai', 'Dibatalkan'].includes(o.status_pesanan));
+  const recentOrders = orders.slice(0, 3);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="mb-8">
-        <h1 className="text-3xl font-extrabold text-gray-900">Halo, {currentUser.name.split(' ')[0]}! 👋</h1>
+        <h1 className="text-3xl font-extrabold text-gray-900">Halo, {currentUser.nama.split(' ')[0]}! 👋</h1>
         <p className="text-gray-500 mt-2">Selamat datang di dasbor Anda. Mari wujudkan desain baju kustom impian Anda hari ini.</p>
       </div>
 
@@ -45,7 +36,7 @@ export default function CustomerDashboard() {
           <div className="flex justify-between items-start mb-4">
              <div>
                <p className="text-sm text-gray-500 font-medium">Pesanan Aktif</p>
-               <h3 className="text-3xl font-extrabold text-gray-900 mt-1">{activeOrders.length}</h3>
+               <h3 className="text-3xl font-extrabold text-gray-900 mt-1">{memuat ? '-' : activeOrders.length}</h3>
              </div>
              <div className="bg-blue-50 p-2 rounded-xl"><Clock className="w-6 h-6 text-blue-500" /></div>
           </div>
@@ -58,7 +49,7 @@ export default function CustomerDashboard() {
           <div className="flex justify-between items-start mb-4">
              <div>
                <p className="text-sm text-gray-500 font-medium">Total Pesanan</p>
-               <h3 className="text-3xl font-extrabold text-gray-900 mt-1">{orders.length}</h3>
+               <h3 className="text-3xl font-extrabold text-gray-900 mt-1">{memuat ? '-' : orders.length}</h3>
              </div>
              <div className="bg-green-50 p-2 rounded-xl"><ShoppingBag className="w-6 h-6 text-green-500" /></div>
           </div>
@@ -75,24 +66,27 @@ export default function CustomerDashboard() {
           <Link to="/status" className="text-[#aa3bff] text-sm font-semibold hover:underline">Lihat Semua</Link>
         </div>
         
-        {recentOrders.length > 0 ? (
+        {galat && <p className="text-sm text-red-600 mb-4" role="alert">{galat}</p>}
+        {memuat ? (
+          <p className="text-sm text-gray-500 py-10 text-center">Memuat pesanan...</p>
+        ) : recentOrders.length > 0 ? (
           <div className="space-y-4">
             {recentOrders.map(order => (
               <div key={order.id} className="flex items-center justify-between p-4 rounded-xl border hover:bg-gray-50 transition-colors">
                 <div className="flex items-center gap-4">
                   <div className="bg-gray-100 p-3 rounded-lg"><Shirt className="w-6 h-6 text-gray-500" /></div>
                   <div>
-                    <h4 className="font-bold text-gray-900">{order.productName || 'Kaos Kustom'} <span className="text-xs font-normal text-gray-500">({order.quantity} pcs)</span></h4>
-                    <p className="text-xs text-gray-500">{new Date(order.createdAt).toLocaleDateString('id-ID')}</p>
+                    <h4 className="font-bold text-gray-900">{order.produk?.nama_produk} <span className="text-xs font-normal text-gray-500">({order.total_kuantitas} pcs)</span></h4>
+                    <p className="text-xs text-gray-500">{order.kode_pesanan} · {tanggal(order.tanggal_pesanan)}</p>
                   </div>
                 </div>
                 <div className="text-right">
                   <span className={`px-3 py-1 text-xs font-bold rounded-full ${
-                    order.status === 'Selesai' ? 'bg-green-100 text-green-700' :
-                    order.status === 'Menunggu Pembayaran' ? 'bg-red-100 text-red-700' :
+                    order.status_pesanan === 'Selesai' ? 'bg-green-100 text-green-700' :
+                    order.status_pesanan === 'Menunggu Pembayaran' ? 'bg-red-100 text-red-700' :
                     'bg-blue-100 text-blue-700'
                   }`}>
-                    {order.status}
+                    {order.status_pesanan}
                   </span>
                 </div>
               </div>

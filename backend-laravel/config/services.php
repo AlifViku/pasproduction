@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'pembayaran' => [
+        // bypass: langsung lunas tanpa gateway. Ganti ke solosmartpay setelah integrasinya dibuat.
+        'driver' => env('PAYMENT_GATEWAY', 'bypass'),
+    ],
+
 ];

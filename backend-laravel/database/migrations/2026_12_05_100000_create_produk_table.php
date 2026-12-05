@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('produk', function (Blueprint $table) {
             $table->id();
             $table->string('nama_produk');
-            $table->decimal('harga_dasar', 12, 2);
+            $table->string('model')->default('Oblong');
             $table->enum('tipe_lengan', ['short', 'long']);
             $table->timestamps();
         });

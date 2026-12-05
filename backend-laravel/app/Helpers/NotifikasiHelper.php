@@ -2,139 +2,166 @@
 
 namespace App\Helpers;
 
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use App\Models\Pembayaran;
+use App\Models\PengaturanSistem;
+use App\Models\Pesanan;
+use App\Services\FonnteService;
 
 /**
- * NotifikasiHelper
- * Helper resmi untuk integrasi pengiriman pesan WhatsApp otomatis melalui API Fonnte
- * pada Sistem Pemesanan Baju Custom PAS Production.
+ * Template pesan WhatsApp untuk setiap kejadian pesanan. Pengiriman dan pencatatan log ada di FonnteService.
  */
 class NotifikasiHelper
 {
-    /**
-     * Endpoint API Fonnte
-     */
-    protected static $fonnteUrl = 'https://api.fonnte.com/send';
+    private const PESAN_STATUS = [
+        'Pembayaran Diterima' => 'Pembayaran sudah kami terima. Pesanan masuk antrean produksi.',
+        'Desain Direview' => 'Desain kakak sedang dicek tim kami supaya posisi dan resolusi cetaknya pas.',
+        'Pemotongan Kain' => 'Kain sedang dipotong sesuai ukuran pesanan.',
+        'Sablon/Bordir' => 'Desain sedang disablon ke kain.',
+        'Penjahitan' => 'Potongan kain sedang dijahit.',
+        'Quality Control' => 'Kaos sedang dicek jahitan dan sablonnya satu per satu.',
+        'Siap Dikirim' => 'Kaos sudah dipacking dan siap dikirim atau diambil di workshop.',
+        'Selesai' => 'Pesanan selesai. Terima kasih sudah pesan di PAS Production.',
+        'Dibatalkan' => 'Pesanan ini dibatalkan. Balas pesan ini kalau ada yang mau ditanyakan.',
+    ];
 
-    /**
-     * Normalisasi nomor telepon ke format standar internasional WhatsApp (62xxx)
-     */
-    public static function formatNomorWhatsApp($nomor)
+    public function __construct(private FonnteService $fonnte) {}
+
+    public function pesananBaru(Pesanan $pesanan): void
     {
-        if (empty($nomor)) return '';
+        $pesanan->loadMissing('pelanggan', 'produk', 'detail');
+        $pengaturan = PengaturanSistem::aktif();
 
-        $clean = preg_replace('/[^0-9]/', '', $nomor);
+        if ($pengaturan->notifikasiAktif('pelanggan_pesanan_baru')) {
+            $rincian = $pesanan->detail->map(fn ($d) => '- '.($d->tipe_ukuran === 'custom' ? 'Ukuran custom' : 'Ukuran '.$d->ukuran).': '.$d->kuantitas.' pcs')->implode("\n");
 
-        if (str_starts_with($clean, '0')) {
-            $clean = '62' . substr($clean, 1);
-        } elseif (str_starts_with($clean, '8')) {
-            $clean = '62' . $clean;
+            $this->kePelanggan($pesanan, implode("\n", [
+                "Halo Kak {$pesanan->pelanggan->nama},",
+                '',
+                "Pesanan {$pesanan->kode_pesanan} sudah kami terima.",
+                '',
+                "Produk: {$pesanan->produk->nama_produk}",
+                "Bahan: {$pesanan->jenis_bahan}",
+                "Sablon: {$pesanan->jenis_sablon}",
+                $rincian,
+                "Total: {$this->rupiah($pesanan->total_harga)}",
+                '',
+                'Bayar DP 50% atau lunas lewat menu Riwayat Pesanan di website supaya pesanan masuk antrean produksi.',
+                'Ada revisi desain? Balas pesan ini.',
+            ]));
         }
 
-        return $clean;
-    }
-
-    /**
-     * Fungsi utama untuk mengirim pesan via HTTP Request ke Fonnte Gateway
-     */
-    public static function kirimPesan($target, $pesan)
-    {
-        $token = env('FONNTE_TOKEN');
-        $targetFormatted = self::formatNomorWhatsApp($target);
-
-        if (empty($token) || empty($targetFormatted)) {
-            Log::warning('[Fonnte] Gagal mengirim pesan: Token atau nomor tujuan kosong.');
-            return false;
-        }
-
-        try {
-            $response = Http::withHeaders([
-                'Authorization' => $token,
-            ])->post(self::$fonnteUrl, [
-                'target'      => $targetFormatted,
-                'message'     => $pesan,
-                'countryCode' => '',
-            ]);
-
-            $result = $response->json();
-
-            if ($response->successful() && !empty($result['status'])) {
-                Log::info("[Fonnte] Pesan WhatsApp berhasil terkirim ke: {$targetFormatted}");
-                return true;
-            }
-
-            Log::error('[Fonnte] API Fonnte mengembalikan status gagal: ' . json_encode($result));
-            return false;
-        } catch (\Exception $e) {
-            Log::error('[Fonnte] Terjadi kegagalan jaringan saat mengirim WhatsApp: ' . $e->getMessage());
-            return false;
+        if ($pengaturan->notifikasiAktif('admin_pesanan_baru')) {
+            $this->keAdmin($pesanan, implode("\n", [
+                "Pesanan baru: {$pesanan->kode_pesanan}",
+                "Pelanggan: {$pesanan->pelanggan->nama} (wa.me/".FonnteService::formatNomor($pesanan->nomor_whatsapp).')',
+                "Produk: {$pesanan->produk->nama_produk}, {$pesanan->total_kuantitas} pcs",
+                "Bahan/sablon: {$pesanan->jenis_bahan} / {$pesanan->jenis_sablon}",
+                "Total: {$this->rupiah($pesanan->total_harga)}",
+                'Catatan: '.($pesanan->catatan ?: '-'),
+            ]));
         }
     }
 
-    /**
-     * 1. Mengirim notifikasi pembaruan status perkembangan produksi
-     * Dipanggil pada: AdminOrderController@updateStatus
-     * Sintaks: NotifikasiHelper::kirimUpdateStatus($pemesanan);
-     */
-    public static function kirimUpdateStatus($pemesanan)
+    public function pembayaranDiterima(Pembayaran $pembayaran): void
     {
-        // Ambil data pelanggan dan nomor telepon dari relasi user/akun
-        $namaPelanggan = $pemesanan->user->name ?? $pemesanan->nama_pelanggan ?? 'Pelanggan';
-        $nomorWa = $pemesanan->user->phone ?? $pemesanan->nomor_telepon ?? '';
-        $status = $pemesanan->status ?? 'Diproses';
+        $pesanan = $pembayaran->pesanan->loadMissing('pelanggan');
 
-        // Penyesuaian narasi pesan berdasarkan tahapan produksi baju custom
-        switch ($status) {
-            case 'Desain Direview':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap review desain. Desain baju Anda sedang ditinjau oleh tim kami untuk memastikan kesesuaian dan resolusi cetak terbaik.";
-                break;
-            case 'Pemotongan Kain':
-            case 'Pemotongan Bahan':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap pemotongan bahan. Bahan kain sedang dipotong sesuai ukuran dan spesifikasi pesanan Anda.";
-                break;
-            case 'Sablon / Bordir':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap sablon dan bordir. Artwork desain pesanan Anda sedang dalam proses pencetakan pada bahan pakaian.";
-                break;
-            case 'Penjahitan':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap penjahitan. Potongan bahan pakaian Anda sedang dirakit dan dijahit rapi oleh tim penjahit kami.";
-                break;
-            case 'Quality Control':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap quality control. Pakaian Anda sedang melalui pemeriksaan mutu jahitan dan sablon untuk memastikan hasil terbaik.";
-                break;
-            case 'Siap Dikirim':
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap siap dikirim. Pakaian Anda telah selesai dipacking rapi dan siap dikirimkan ke alamat Anda.";
-                break;
-            case 'Selesai':
-                $keterangan = "Pesanan baju custom Anda saat ini telah selesai sepenuhnya. Terima kasih telah mempercayakan pembuatan baju Anda kepada PAS Production!";
-                break;
-            default:
-                $keterangan = "Progress pesanan baju custom Anda saat ini telah memasuki tahap " . strtolower($status) . ". Tim kami sedang memproses pesanan Anda sesuai spesifikasi.";
-                break;
+        if (! PengaturanSistem::aktif()->notifikasiAktif('pelanggan_pembayaran')) {
+            return;
         }
 
-        $pesan = "Halo, {$namaPelanggan}!\n\n{$keterangan}";
+        $sisa = $pesanan->total_harga - $pesanan->totalDibayar();
+        $baris = [
+            "Halo Kak {$pesanan->pelanggan->nama},",
+            '',
+            "Pembayaran {$this->rupiah($pembayaran->nominal_bayar)} untuk pesanan {$pesanan->kode_pesanan} sudah kami terima.",
+        ];
+        $baris[] = $sisa > 0
+            ? "Sisa tagihan {$this->rupiah($sisa)} dilunasi setelah kaos selesai diproduksi."
+            : 'Pesanan sudah lunas.';
 
-        return self::kirimPesan($nomorWa, $pesan);
+        $this->kePelanggan($pesanan, implode("\n", $baris));
     }
 
-    /**
-     * 2. Mengirim notifikasi pengingat sisa pelunasan pembayaran
-     * Dipanggil pada: PaymentController / Scheduler
-     * Sintaks: NotifikasiHelper::kirimPengingatPelunasan($pemesanan);
-     */
-    public static function kirimPengingatPelunasan($pemesanan)
+    public function buktiPelunasanMasuk(Pembayaran $pembayaran): void
     {
-        $namaPelanggan = $pemesanan->user->name ?? $pemesanan->nama_pelanggan ?? 'Pelanggan';
-        $nomorWa = $pemesanan->user->phone ?? $pemesanan->nomor_telepon ?? '';
-        $idPesanan = $pemesanan->id ?? $pemesanan->kode_pesanan ?? '-';
-        $nominal = number_format($pemesanan->sisa_pembayaran ?? $pemesanan->total_harga ?? 0, 0, ',', '.');
+        $pesanan = $pembayaran->pesanan->loadMissing('pelanggan');
 
-        $pesan = "Halo, {$namaPelanggan}!\n\n"
-               . "Pesanan baju custom Anda dengan nomor pesanan *#{$idPesanan}* saat ini telah memasuki tahap akhir produksi / siap dikirim. "
-               . "Mohon kesediaannya untuk melakukan pelunasan sisa tagihan sebesar *Rp {$nominal}* agar pesanan dapat segera kami kirimkan ke alamat Anda.\n\n"
-               . "Terima kasih atas kerja sama dan kepercayaannya kepada PAS Production! 🙏✨";
+        if (! PengaturanSistem::aktif()->notifikasiAktif('admin_bukti_pelunasan')) {
+            return;
+        }
 
-        return self::kirimPesan($nomorWa, $pesan);
+        $this->keAdmin($pesanan, implode("\n", [
+            "Bukti pelunasan masuk untuk {$pesanan->kode_pesanan}",
+            "Pelanggan: {$pesanan->pelanggan->nama}",
+            "Nominal: {$this->rupiah($pembayaran->nominal_bayar)}",
+            'Cek di menu Verifikasi Pembayaran.',
+        ]));
+    }
+
+    public function hasilVerifikasi(Pembayaran $pembayaran): void
+    {
+        $pesanan = $pembayaran->pesanan->loadMissing('pelanggan');
+
+        if (! PengaturanSistem::aktif()->notifikasiAktif('pelanggan_pembayaran')) {
+            return;
+        }
+
+        $baris = ["Halo Kak {$pesanan->pelanggan->nama},", ''];
+        $baris[] = $pembayaran->status_pembayaran === 'Lunas'
+            ? "Bukti pelunasan untuk pesanan {$pesanan->kode_pesanan} sudah kami cek dan diterima. Pesanan sudah lunas."
+            : "Bukti pelunasan untuk pesanan {$pesanan->kode_pesanan} belum bisa kami terima. Silakan unggah ulang lewat menu Riwayat Pesanan.";
+
+        if ($pembayaran->catatan_verifikasi) {
+            $baris[] = '';
+            $baris[] = "Catatan admin: {$pembayaran->catatan_verifikasi}";
+        }
+
+        $this->kePelanggan($pesanan, implode("\n", $baris));
+    }
+
+    public function kirimUpdateStatus(Pesanan $pesanan): void
+    {
+        $pesanan->loadMissing('pelanggan');
+
+        if (! PengaturanSistem::aktif()->notifikasiAktif('pelanggan_status')) {
+            return;
+        }
+
+        $isi = self::PESAN_STATUS[$pesanan->status_pesanan] ?? "Status pesanan sekarang: {$pesanan->status_pesanan}.";
+
+        $this->kePelanggan($pesanan, "Halo Kak {$pesanan->pelanggan->nama},\n\nUpdate pesanan {$pesanan->kode_pesanan}: {$isi}");
+    }
+
+    public function kirimPengingatPelunasan(Pesanan $pesanan): void
+    {
+        $pesanan->loadMissing('pelanggan');
+        $sisa = $pesanan->total_harga - $pesanan->totalDibayar();
+
+        $this->kePelanggan($pesanan, implode("\n", [
+            "Halo Kak {$pesanan->pelanggan->nama},",
+            '',
+            "Pesanan {$pesanan->kode_pesanan} sudah masuk tahap akhir. Sisa tagihan {$this->rupiah($sisa)} bisa dilunasi lewat menu Riwayat Pesanan, lalu unggah bukti transfernya.",
+            'Setelah lunas, pesanan langsung kami kirim.',
+        ]));
+    }
+
+    private function kePelanggan(Pesanan $pesanan, string $pesan): void
+    {
+        $this->fonnte->kirim($pesanan->nomor_whatsapp, $pesan, $pesanan->id, $pesanan->pelanggan_id);
+    }
+
+    private function keAdmin(Pesanan $pesanan, string $pesan): void
+    {
+        $nomor = PengaturanSistem::aktif()->admin_whatsapp_phone;
+
+        if ($nomor) {
+            $this->fonnte->kirim($nomor, $pesan, $pesanan->id);
+        }
+    }
+
+    private function rupiah($angka): string
+    {
+        return 'Rp'.number_format((float) $angka, 0, ',', '.');
     }
 }

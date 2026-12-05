@@ -7,17 +7,21 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [memproses, setMemproses] = useState(false);
   const login = useStore(state => state.login);
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = login(email, password);
-    if (res.success) {
-      if (res.user.role === 'admin') navigate('/admin');
-      else navigate('/dashboard');
-    } else {
-      setError(res.message);
+    setError('');
+    setMemproses(true);
+    try {
+      const user = await login(email, password);
+      navigate(user.role === 'admin' ? '/admin' : '/dashboard');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMemproses(false);
     }
   };
 
@@ -69,15 +73,15 @@ export default function Login() {
 
             <div className="flex items-center justify-between">
               <div className="text-sm">
-                <a href="#" onClick={(e) => {e.preventDefault(); alert("Silakan hubungi admin untuk mereset password.")}} className="font-semibold text-[#aa3bff] hover:text-[#9228e6]">
+                <Link to="/lupa-password" className="font-semibold text-[#aa3bff] hover:text-[#9228e6]">
                   Lupa password?
-                </a>
+                </Link>
               </div>
             </div>
 
             <div>
-              <button type="submit" className="w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-gradient-brand hover-lift shadow-lg shadow-[#aa3bff]/20 focus:outline-none">
-                Masuk ke Akun
+              <button type="submit" disabled={memproses} className="w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-gradient-brand hover-lift shadow-lg shadow-[#aa3bff]/20 focus:outline-none disabled:opacity-60">
+                {memproses ? 'Memeriksa...' : 'Masuk ke Akun'}
               </button>
             </div>
 

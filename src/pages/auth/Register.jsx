@@ -4,19 +4,23 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Shirt } from 'lucide-react';
 
 export default function Register() {
-  const [formData, setFormData] = useState({ name: '', email: '', password: '', phone: '', address: '' });
+  const [formData, setFormData] = useState({ nama: '', email: '', password: '', password_confirmation: '', nomor_telepon: '', alamat: '' });
   const [error, setError] = useState('');
+  const [memproses, setMemproses] = useState(false);
   const register = useStore(state => state.register);
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = register(formData);
-    if (res.success) {
-      alert('Registrasi berhasil!');
-      navigate('/');
-    } else {
-      setError(res.message);
+    setError('');
+    setMemproses(true);
+    try {
+      await register(formData);
+      navigate('/dashboard');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMemproses(false);
     }
   };
 
@@ -54,7 +58,7 @@ export default function Register() {
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Nama Lengkap</label>
                 <input
-                  type="text" name="name" required onChange={handleChange}
+                  type="text" name="nama" required onChange={handleChange}
                   className="appearance-none block w-full px-4 py-3 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] transition-all bg-gray-50 focus:bg-white sm:text-sm"
                   placeholder="Nama Lengkap Anda"
                 />
@@ -70,15 +74,23 @@ export default function Register() {
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Password</label>
                 <input
-                  type="password" name="password" required onChange={handleChange}
+                  type="password" name="password" required minLength={8} onChange={handleChange}
+                  className="appearance-none block w-full px-4 py-3 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] transition-all bg-gray-50 focus:bg-white sm:text-sm"
+                  placeholder="Minimal 8 karakter"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-1">Ulangi Password</label>
+                <input
+                  type="password" name="password_confirmation" required onChange={handleChange}
                   className="appearance-none block w-full px-4 py-3 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] transition-all bg-gray-50 focus:bg-white sm:text-sm"
                   placeholder="••••••••"
                 />
               </div>
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">No. HP</label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1">No. WhatsApp</label>
                 <input
-                  type="tel" name="phone" required onChange={handleChange}
+                  type="tel" name="nomor_telepon" required onChange={handleChange}
                   className="appearance-none block w-full px-4 py-3 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] transition-all bg-gray-50 focus:bg-white sm:text-sm"
                   placeholder="08123456789"
                 />
@@ -86,7 +98,7 @@ export default function Register() {
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Alamat</label>
                 <textarea
-                  name="address" required onChange={handleChange} rows="3"
+                  name="alamat" required onChange={handleChange} rows="3"
                   className="appearance-none block w-full px-4 py-3 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#aa3bff]/20 focus:border-[#aa3bff] transition-all bg-gray-50 focus:bg-white sm:text-sm resize-none"
                   placeholder="Masukkan alamat Anda"
                 />
@@ -94,8 +106,8 @@ export default function Register() {
             </div>
 
             <div>
-              <button type="submit" className="w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-gradient-brand hover-lift shadow-lg shadow-[#aa3bff]/20 focus:outline-none">
-                Daftar Sekarang
+              <button type="submit" disabled={memproses} className="w-full flex justify-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-gradient-brand hover-lift shadow-lg shadow-[#aa3bff]/20 focus:outline-none disabled:opacity-60">
+                {memproses ? 'Mendaftarkan...' : 'Daftar Sekarang'}
               </button>
             </div>
             <div className="text-center text-sm font-medium text-gray-600">

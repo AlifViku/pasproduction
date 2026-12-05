@@ -1,33 +1,25 @@
 import { useState } from 'react';
-import { useStore } from '../../store/useStore';
-import { Wallet, TrendingUp, CheckCircle2, Clock, Printer, CreditCard, ArrowDownRight, ArrowUpRight, Search } from 'lucide-react';
+import { Wallet, TrendingUp, CheckCircle2, Clock, Printer, CreditCard, Search } from 'lucide-react';
+import { api } from '../../lib/api';
+import { rupiah, tanggal, labelSkema, useMuat } from '../../lib/format';
 
 export default function AdminFinances() {
-  const orders = useStore(state => state.orders);
+  // Ringkasan dihitung backend (LaporanKeuangan); tabel berisi setiap transaksi pembayaran.
+  const { data, galat } = useMuat(() => Promise.all([api.get('/admin/keuangan'), api.get('/admin/pembayaran', { per_halaman: 500 })]));
+  const ringkasan = data?.[0];
+  const transaksi = data?.[1].data || [];
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Hitung total penerimaan / keuangan dari pesanan yang sah (bukan dibatalkan / menunggu pembayaran)
-  const validOrders = orders.filter(o => !['Menunggu Pembayaran', 'Dibatalkan'].includes(o.status));
-  const totalPendapatan = validOrders.reduce((sum, o) => sum + (o.totalPrice || 0), 0);
+  const lunas = transaksi.filter(t => t.status_pembayaran === 'Lunas');
+  const menunggu = transaksi.filter(t => t.status_pembayaran === 'Menunggu Verifikasi');
+  const cari = searchQuery.toLowerCase();
 
-  const lunasOrders = orders.filter(o => ['Pembayaran Diterima', 'Diproses', 'Selesai'].includes(o.status));
-  const pendingOrders = orders.filter(o => o.status === 'Menunggu Verifikasi');
-  const rataRataNilai = validOrders.length > 0 ? Math.round(totalPendapatan / validOrders.length) : 0;
-
-  // Filter daftar transaksi
-  const filteredOrders = orders.filter(order => {
-    const matchesSearch = 
-      order.id?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.customerName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (order.productName && order.productName.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    if (!matchesSearch) return false;
-
-    if (filterStatus === 'all') return true;
-    if (filterStatus === 'lunas') return ['Pembayaran Diterima', 'Diproses', 'Selesai'].includes(order.status);
-    if (filterStatus === 'pending') return order.status === 'Menunggu Verifikasi';
-    if (filterStatus === 'unpaid') return order.status === 'Menunggu Pembayaran';
+  const filteredOrders = transaksi.filter(t => {
+    const cocok = t.pesanan?.kode_pesanan?.toLowerCase().includes(cari) || t.pelanggan?.nama?.toLowerCase().includes(cari);
+    if (!cocok) return false;
+    if (filterStatus === 'lunas') return t.status_pembayaran === 'Lunas';
+    if (filterStatus === 'pending') return t.status_pembayaran === 'Menunggu Verifikasi';
     return true;
   });
 
@@ -42,6 +34,7 @@ export default function AdminFinances() {
         <div>
           <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">Data Keuangan</h2>
           <p className="mt-2 text-gray-500 font-medium">Laporan penerimaan dana, rekapitulasi omzet, dan rincian transaksi pemesanan baju custom.</p>
+          {galat && <p className="mt-2 text-sm text-red-600" role="alert">{galat}</p>}
         </div>
         <button
           onClick={handlePrint}
@@ -60,7 +53,7 @@ export default function AdminFinances() {
           <div>
             <p className="text-sm font-bold text-gray-500 mb-1">Total Pendapatan</p>
             <p className="text-2xl lg:text-3xl font-black text-gray-900 tracking-tight">
-              Rp {totalPendapatan.toLocaleString('id-ID')}
+              {ringkasan ? rupiah(ringkasan.total_pendapatan) : '-'}
             </p>
           </div>
         </div>
@@ -72,7 +65,7 @@ export default function AdminFinances() {
           <div>
             <p className="text-sm font-bold text-gray-500 mb-1">Transaksi Berhasil</p>
             <p className="text-2xl lg:text-3xl font-black text-gray-900 tracking-tight">
-              {lunasOrders.length} <span className="text-sm font-medium text-gray-400">Pesanan</span>
+              {ringkasan?.total_transaksi_berhasil ?? '-'} <span className="text-sm font-medium text-gray-400">Transaksi</span>
             </p>
           </div>
         </div>
@@ -84,7 +77,7 @@ export default function AdminFinances() {
           <div>
             <p className="text-sm font-bold text-gray-500 mb-1">Menunggu Verifikasi</p>
             <p className="text-2xl lg:text-3xl font-black text-gray-900 tracking-tight">
-              {pendingOrders.length} <span className="text-sm font-medium text-gray-400">Pesanan</span>
+              {ringkasan?.total_menunggu_verifikasi ?? '-'} <span className="text-sm font-medium text-gray-400">Pembayaran</span>
             </p>
           </div>
         </div>
@@ -96,7 +89,7 @@ export default function AdminFinances() {
           <div>
             <p className="text-sm font-bold text-gray-500 mb-1">Rata-rata Nilai Order</p>
             <p className="text-2xl lg:text-3xl font-black text-gray-900 tracking-tight">
-              Rp {rataRataNilai.toLocaleString('id-ID')}
+              {ringkasan ? rupiah(ringkasan.rata_rata_nilai_order) : '-'}
             </p>
           </div>
         </div>
@@ -113,7 +106,7 @@ export default function AdminFinances() {
                 filterStatus === 'all' ? 'bg-[#aa3bff] text-white shadow-md shadow-purple-500/20' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
               }`}
             >
-              Semua Transaksi ({orders.length})
+              Semua Transaksi ({transaksi.length})
             </button>
             <button
               onClick={() => setFilterStatus('lunas')}
@@ -121,7 +114,7 @@ export default function AdminFinances() {
                 filterStatus === 'lunas' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
               }`}
             >
-              Lunas / Diproses ({lunasOrders.length})
+              Lunas ({lunas.length})
             </button>
             <button
               onClick={() => setFilterStatus('pending')}
@@ -129,7 +122,7 @@ export default function AdminFinances() {
                 filterStatus === 'pending' ? 'bg-orange-600 text-white shadow-md shadow-orange-500/20' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
               }`}
             >
-              Menunggu Verifikasi ({pendingOrders.length})
+              Menunggu Verifikasi ({menunggu.length})
             </button>
           </div>
 
@@ -153,56 +146,56 @@ export default function AdminFinances() {
                 <th className="px-8 py-4 font-extrabold tracking-wider">ID Pesanan</th>
                 <th className="px-8 py-4 font-extrabold tracking-wider">Pelanggan</th>
                 <th className="px-8 py-4 font-extrabold tracking-wider">Tanggal</th>
-                <th className="px-8 py-4 font-extrabold tracking-wider">Rincian Order</th>
+                <th className="px-8 py-4 font-extrabold tracking-wider">Skema</th>
                 <th className="px-8 py-4 font-extrabold tracking-wider">Metode / Gateway</th>
-                <th className="px-8 py-4 font-extrabold tracking-wider text-right">Nominal Tagihan</th>
+                <th className="px-8 py-4 font-extrabold tracking-wider text-right">Nominal</th>
                 <th className="px-8 py-4 font-extrabold tracking-wider text-center">Status Pembayaran</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {filteredOrders.map(order => {
-                const isLunas = ['Pembayaran Diterima', 'Diproses', 'Selesai'].includes(order.status);
-                const isPending = order.status === 'Menunggu Verifikasi';
-                const isCancelled = order.status === 'Dibatalkan';
+              {filteredOrders.map(t => {
+                const isLunas = t.status_pembayaran === 'Lunas';
+                const isPending = t.status_pembayaran === 'Menunggu Verifikasi';
+                const isDitolak = t.status_pembayaran === 'Ditolak';
 
                 return (
-                  <tr key={order.id} className="hover:bg-gray-50/50 transition-colors">
+                  <tr key={t.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-8 py-5 font-mono font-bold text-gray-900">
-                      {order.id}
+                      {t.pesanan?.kode_pesanan}
                     </td>
                     <td className="px-8 py-5 font-semibold text-gray-800">
-                      <div>{order.customerName}</div>
-                      <div className="text-xs text-gray-400 font-mono font-normal mt-0.5">{order.customerPhone || '-'}</div>
+                      <div>{t.pelanggan?.nama}</div>
+                      <div className="text-xs text-gray-400 font-mono font-normal mt-0.5">{t.pelanggan?.nomor_telepon || '-'}</div>
                     </td>
                     <td className="px-8 py-5 font-medium text-gray-500 text-xs">
-                      {new Date(order.createdAt).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' })}
+                      {tanggal(t.tanggal_bayar || t.dibuat_pada, { year: 'numeric', month: 'short', day: 'numeric' })}
                     </td>
                     <td className="px-8 py-5 text-xs text-gray-600">
-                      <div className="font-semibold text-gray-900">{order.productName || 'Baju Custom'}</div>
-                      <div>{order.quantity} pcs ({order.fabric || 'Cotton Combed'})</div>
+                      <div className="font-semibold text-gray-900">{labelSkema[t.skema_pembayaran]}</div>
+                      <div>Total pesanan {rupiah(t.pesanan?.total_harga)}</div>
                     </td>
                     <td className="px-8 py-5">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                        <CreditCard className="w-3.5 h-3.5" /> Mayar Gateway
+                        <CreditCard className="w-3.5 h-3.5" /> {t.payment_gateway === 'manual' ? 'Transfer manual' : `${t.payment_gateway}${t.kanal_pembayaran ? ` · ${t.kanal_pembayaran}` : ''}`}
                       </span>
                     </td>
                     <td className="px-8 py-5 font-bold text-right text-gray-900 font-mono text-base">
-                      Rp {(order.totalPrice || 0).toLocaleString('id-ID')}
+                      {rupiah(t.nominal_bayar)}
                     </td>
                     <td className="px-8 py-5 text-center">
                       <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
                         isLunas ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' :
                         isPending ? 'bg-orange-100 text-orange-700 border border-orange-200' :
-                        isCancelled ? 'bg-red-100 text-red-700 border border-red-200' :
+                        isDitolak ? 'bg-red-100 text-red-700 border border-red-200' :
                         'bg-gray-100 text-gray-700 border border-gray-200'
                       }`}>
-                        {isLunas ? 'Lunas' : order.status}
+                        {t.status_pembayaran}
                       </span>
                     </td>
                   </tr>
                 );
               })}
-              {filteredOrders.length === 0 && (
+              {data && filteredOrders.length === 0 && (
                 <tr>
                   <td colSpan="7" className="px-8 py-12 text-center text-gray-500 font-medium">
                     Tidak ada transaksi keuangan yang ditemukan.

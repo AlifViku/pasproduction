@@ -10,6 +10,8 @@ class Desain3D extends Model
 {
     protected $table = 'desain_3d';
 
+    public const KOLOM_FILE = ['file_logo', 'pola_depan', 'pola_belakang', 'desain_penuh_depan', 'desain_penuh_belakang'];
+
     protected $fillable = [
         'pelanggan_id',
         'warna_dasar',

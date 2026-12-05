@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Services\Pembayaran\BypassGateway;
+use App\Services\Pembayaran\PaymentGateway;
 use Illuminate\Auth\Notifications\ResetPassword;
+use InvalidArgumentException;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\ServiceProvider;
 
@@ -10,7 +13,10 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(PaymentGateway::class, fn () => match (config('services.pembayaran.driver')) {
+            'bypass' => new BypassGateway,
+            default => throw new InvalidArgumentException('Driver pembayaran tidak dikenal: '.config('services.pembayaran.driver')),
+        });
     }
 
     public function boot(): void

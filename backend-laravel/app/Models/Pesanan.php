@@ -26,6 +26,8 @@ class Pesanan extends Model
 
     public const MIN_KUANTITAS = 12;
 
+    protected $attributes = ['status_pesanan' => 'Menunggu Pembayaran'];
+
     protected $fillable = [
         'kode_pesanan',
         'pelanggan_id',
