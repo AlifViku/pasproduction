@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
                 'role' => User::ROLE_ADMIN,
                 'nama' => env('ADMIN_NAMA', 'Admin PAS Production'),
                 'password' => $password,
-                'nomor_telepon' => env('ADMIN_WHATSAPP'),
+                'nomor_telepon' => env('ADMIN_WHATSAPP') ?: null,
                 'status' => 'active',
             ],
         );
